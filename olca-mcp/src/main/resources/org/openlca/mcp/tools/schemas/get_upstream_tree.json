@@ -1,0 +1,48 @@
+{
+  "name": "get_upstream_tree",
+  "title": "Explore the supply chain of a result",
+  "description": "Returns a node of the upstream tree (supply chain) of an impact category, an inventory flow, or the costs of a calculation result, together with its largest child nodes. The result of a node is the total result of that process including its own upstream chain, as required by its parent; directContribution is the part of the process itself. Without a path, the root node (the reference process of the calculation) is returned. To expand a node, call this tool again with the 'path' of that node. Select exactly one indicator: impactCategoryId, flowId, or costs=true.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resultId": {
+        "type": "string",
+        "description": "The resultId returned by calculate."
+      },
+      "impactCategoryId": {
+        "type": "string",
+        "description": "The @id of an impact category of the result."
+      },
+      "flowId": {
+        "type": "string",
+        "description": "The @id of an elementary flow of the inventory result."
+      },
+      "flowLocationId": {
+        "type": "string",
+        "description": "The @id of the location of the flow; only needed for regionalized results in which the flow occurs with different locations."
+      },
+      "isInput": {
+        "type": "boolean",
+        "description": "Selects the input or output of the flow; only needed when the flow occurs as input and output."
+      },
+      "costs": {
+        "type": "boolean",
+        "description": "If true, the upstream tree of the costs is returned; the result must be calculated with costs."
+      },
+      "path": {
+        "type": "string",
+        "description": "The path of the node to expand, exactly as returned in the 'path' field of a node by this tool; omit it for the root node."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "The maximum number of child nodes, sorted by their absolute result (1 to 100, default 10)."
+      }
+    },
+    "required": ["resultId"]
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+  }
+}

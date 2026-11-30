@@ -59,10 +59,11 @@ public final class McpEndpoint implements AutoCloseable {
 	///
 	/// History:
 	///
+	/// - 1.2.0: analysis tools `get_contributions`, `get_upstream_tree`
 	/// - 1.1.0: calculation tools `calculate`, `get_result_overview`,
 	///   `list_results`, `dispose_result`
 	/// - 1.0.0: data tools
-	public static final String API_VERSION = "1.1.0";
+	public static final String API_VERSION = "1.2.0";
 
 	/// The server info that is sent to the client when it connects.
 	public static final McpSchema.Implementation SERVER_INFO =

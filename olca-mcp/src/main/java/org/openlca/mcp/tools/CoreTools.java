@@ -26,6 +26,8 @@ public final class CoreTools implements McpExtension {
 			.tool(new CreateProductSystemTool(ctx))
 			.tool(new CalculateTool(ctx))
 			.tool(new ResultOverviewTool(ctx))
+			.tool(new ContributionsTool(ctx))
+			.tool(new UpstreamTreeTool(ctx))
 			.tool(new ListResultsTool(ctx))
 			.tool(new DisposeResultTool(ctx));
 	}

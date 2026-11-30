@@ -53,7 +53,8 @@ public class McpRegistryTest {
 			"search_data", "get_data", "save_data", "delete_data",
 			"get_providers", "get_usages", "get_parameters",
 			"create_product_system", "calculate", "get_result_overview",
-			"list_results", "dispose_result"), names);
+			"list_results", "dispose_result", "get_contributions",
+			"get_upstream_tree"), names);
 		for (var spec : reg.tools()) {
 			assertNotNull(spec.definition().description());
 			assertNotNull(spec.definition().annotations());

@@ -15,4 +15,5 @@ Calculating results:
 1. Find the product system and an impact assessment method (search_data with type ProductSystem and ImpactMethod).
 2. Calculate it with calculate; this returns a resultId and the total impact results.
 3. Use get_result_overview with the resultId for normalized and weighted results, costs, and the inventory flows with the largest amounts.
-4. Results use memory on the server: call dispose_result when you no longer need a result. Use list_results to see the open results.
+4. Analyse hotspots with get_contributions (which processes, emissions, or locations contribute most to an impact category) and get_upstream_tree (how the result propagates through the supply chain; expand nodes step by step with their path).
+5. Results use memory on the server: call dispose_result when you no longer need a result. Use list_results to see the open results.

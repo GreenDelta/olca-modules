@@ -1,0 +1,49 @@
+{
+  "name": "get_contributions",
+  "title": "Get the contributions to a result",
+  "description": "Returns the largest contributions to an impact category, an inventory flow, or the costs of a calculation result, with their share of the total in percent; the remaining contributions are summed up in 'others'. Select exactly one indicator: impactCategoryId, flowId, or costs=true. The contributions can be grouped by process (the direct contributions of the processes, e.g. to find hotspot processes), by elementary flow (for impact categories, e.g. which emissions cause the impact), or by location of the processes. Use get_upstream_tree to see how the contributions propagate through the supply chain.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resultId": {
+        "type": "string",
+        "description": "The resultId returned by calculate."
+      },
+      "impactCategoryId": {
+        "type": "string",
+        "description": "The @id of an impact category of the result."
+      },
+      "flowId": {
+        "type": "string",
+        "description": "The @id of an elementary flow of the inventory result."
+      },
+      "flowLocationId": {
+        "type": "string",
+        "description": "The @id of the location of the flow; only needed for regionalized results in which the flow occurs with different locations."
+      },
+      "isInput": {
+        "type": "boolean",
+        "description": "Selects the input or output of the flow; only needed when the flow occurs as input and output."
+      },
+      "costs": {
+        "type": "boolean",
+        "description": "If true, the contributions to the costs are returned; the result must be calculated with costs."
+      },
+      "groupBy": {
+        "type": "string",
+        "enum": ["process", "flow", "location"],
+        "description": "How the contributions are grouped; the default is process. 'flow' is only possible for impact categories."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "The maximum number of contributions, sorted by their absolute amount (1 to 100, default 10)."
+      }
+    },
+    "required": ["resultId"]
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+  }
+}
