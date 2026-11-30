@@ -12,6 +12,7 @@ import org.openlca.mcp.McpRegistry.ToolSpec;
 import org.openlca.mcp.tools.CoreTools;
 import org.openlca.mcp.tools.DataSync;
 import org.openlca.mcp.tools.ToolArgs;
+import org.openlca.mcp.tools.ToolCall;
 import org.openlca.mcp.tools.ToolContext;
 import org.openlca.mcp.tools.ToolResults;
 import org.slf4j.Logger;
@@ -22,6 +23,7 @@ import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.jackson3.DefaultJsonSchemaValidator;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpSyncServer;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -117,16 +119,23 @@ public final class McpEndpoint implements AutoCloseable {
 	private SyncToolSpecification specOf(ToolSpec spec) {
 		return SyncToolSpecification.builder()
 			.tool(spec.definition())
-			.callHandler((_, req) -> call(spec, req))
+			.callHandler((exchange, req) -> call(spec, exchange, req))
 			.build();
 	}
 
-	private CallToolResult call(ToolSpec spec, CallToolRequest req) {
+	private CallToolResult call(
+		ToolSpec spec, McpSyncServerExchange exchange, CallToolRequest req
+	) {
 		var tool = spec.tool();
 		long start = System.currentTimeMillis();
 		CallToolResult result;
 		try {
-			result = tool.call(new ToolArgs(req.arguments()));
+			var progressToken = req.meta() != null
+				? req.meta().get("progressToken")
+				: null;
+			var call = new ToolCall(
+				tool.name(), new ToolArgs(req.arguments()), exchange, progressToken);
+			result = tool.call(call);
 		} catch (Exception e) {
 			log.error("MCP tool call {} failed", tool.name(), e);
 			result = ToolResults.error(

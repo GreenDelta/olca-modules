@@ -17,7 +17,8 @@ class GetUsagesTool implements McpTool {
 	}
 
 	@Override
-	public CallToolResult call(ToolArgs args) {
+	public CallToolResult call(ToolCall call) {
+		var args = call.args();
 		var type = args.modelType("type").orElse(null);
 		var id = args.string("id").orElse(null);
 		if (type == null || id == null)

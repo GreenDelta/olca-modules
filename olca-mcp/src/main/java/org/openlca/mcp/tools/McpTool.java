@@ -16,7 +16,8 @@ public interface McpTool {
 	/// name of its definition file.
 	String name();
 
-	/// Executes the tool with the given arguments. Exceptions are caught by
-	/// the server and returned as error results.
-	CallToolResult call(ToolArgs args);
+	/// Executes the tool. The call contains the arguments and the session of
+	/// the client, e.g. for reporting progress. Exceptions are caught by the
+	/// server and returned as error results.
+	CallToolResult call(ToolCall call);
 }

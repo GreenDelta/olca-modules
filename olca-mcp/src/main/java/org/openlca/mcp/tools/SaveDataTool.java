@@ -21,7 +21,8 @@ class SaveDataTool implements McpTool {
 	}
 
 	@Override
-	public CallToolResult call(ToolArgs args) {
+	public CallToolResult call(ToolCall call) {
+		var args = call.args();
 		var json = args.json("data").orElse(null);
 		if (json == null)
 			return ToolResults.error("no data set given in 'data'");

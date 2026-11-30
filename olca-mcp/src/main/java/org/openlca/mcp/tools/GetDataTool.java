@@ -18,7 +18,8 @@ class GetDataTool implements McpTool {
 	}
 
 	@Override
-	public CallToolResult call(ToolArgs args) {
+	public CallToolResult call(ToolCall call) {
+		var args = call.args();
 		var type = args.modelType("type").orElse(null);
 		if (type == null)
 			return ToolResults.error("a valid data set type is required");

@@ -37,7 +37,8 @@ class SearchTool implements McpTool {
 	}
 
 	@Override
-	public CallToolResult call(ToolArgs args) {
+	public CallToolResult call(ToolCall call) {
+		var args = call.args();
 		var typeArg = args.string("type");
 		var type = args.modelType("type");
 		if (typeArg.isPresent() && type.isEmpty())

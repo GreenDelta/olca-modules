@@ -11,6 +11,17 @@ package org.openlca.mcp;
 ///   .withExtension(reg -> reg.tool(new MyTool(reg.context())))
 ///   .start();
 /// ```
+///
+/// A tool gets a [org.openlca.mcp.tools.ToolCall] with the arguments and the
+/// client session, e.g. for reporting the progress of a long calculation:
+///
+/// ```java
+/// public CallToolResult call(ToolCall call) {
+///   var args = call.args();
+///   call.progress(1, 3.0, "building matrices");
+///   // ...
+/// }
+/// ```
 @FunctionalInterface
 public interface McpExtension {
 

@@ -3,6 +3,7 @@ package org.openlca.mcp;
 import static org.junit.Assert.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -14,7 +15,7 @@ import org.openlca.core.database.IDatabase;
 import org.openlca.mcp.McpRegistry.ToolSpec;
 import org.openlca.mcp.tools.CoreTools;
 import org.openlca.mcp.tools.McpTool;
-import org.openlca.mcp.tools.ToolArgs;
+import org.openlca.mcp.tools.ToolCall;
 import org.openlca.mcp.tools.ToolContext;
 import org.openlca.mcp.tools.ToolResults;
 
@@ -60,6 +61,23 @@ public class McpRegistryTest {
 	}
 
 	@Test
+	public void testDirectCallWithoutSession() {
+		var reg = registry();
+		new CoreTools().contribute(reg);
+		var search = reg.tools().stream()
+			.filter(spec -> spec.tool().name().equals("search_data"))
+			.findFirst()
+			.orElseThrow()
+			.tool();
+		var call = ToolCall.of("search_data", Map.of("type", "Flow"));
+		assertFalse(call.hasProgress());
+		call.progress(1, 2.0, "no session"); // must be a no-op
+		call.log("no session");
+		var result = search.call(call);
+		assertFalse(result.isError());
+	}
+
+	@Test
 	public void testJsonDefinition() {
 		var reg = registry();
 		reg.tool(new EchoTool(), """
@@ -87,7 +105,7 @@ public class McpRegistryTest {
 			}
 
 			@Override
-			public CallToolResult call(ToolArgs args) {
+			public CallToolResult call(ToolCall call) {
 				return ToolResults.text("");
 			}
 		}, "{\"name\": \"search_data\", \"inputSchema\": {\"type\": \"object\"}}");
@@ -126,8 +144,8 @@ public class McpRegistryTest {
 		}
 
 		@Override
-		public CallToolResult call(ToolArgs args) {
-			return ToolResults.text(args.string("message").orElse(""));
+		public CallToolResult call(ToolCall call) {
+			return ToolResults.text(call.args().string("message").orElse(""));
 		}
 	}
 }

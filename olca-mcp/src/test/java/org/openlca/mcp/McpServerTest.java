@@ -21,6 +21,9 @@ import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.model.Flow;
 import org.openlca.core.model.FlowType;
+import org.openlca.mcp.tools.McpTool;
+import org.openlca.mcp.tools.ToolCall;
+import org.openlca.mcp.tools.ToolResults;
 
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
@@ -28,6 +31,7 @@ import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTranspor
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import tools.jackson.databind.json.JsonMapper;
 
 /// Tests the server with the MCP client of the SDK over HTTP.
@@ -77,12 +81,14 @@ public class McpServerTest {
 			assertTrue(tools.contains("echo"));
 			assertTrue(tools.contains("save_data"));
 
-			var echo = client.callTool(new CallToolRequest(
-				"echo", Map.of("message", "hello")));
+			var echo = client.callTool(CallToolRequest.builder("echo")
+				.arguments(Map.of("message", "hello"))
+				.build());
 			assertEquals("hello", textOf(echo));
 
-			var search = client.callTool(new CallToolRequest(
-				"search_data", Map.of("type", "Flow", "query", "steel")));
+			var search = client.callTool(CallToolRequest.builder("search_data")
+				.arguments(Map.of("type", "Flow", "query", "steel"))
+				.build());
 			assertFalse(search.isError());
 			assertTrue(textOf(search).contains("\"total\":1"));
 		} finally {
@@ -91,6 +97,62 @@ public class McpServerTest {
 
 		assertEquals(List.of("echo", "search_data"),
 			events.stream().map(ToolCallEvent::tool).toList());
+	}
+
+	@Test
+	public void testProgressAndLogging() throws Exception {
+		McpTool slowTool = new McpTool() {
+			@Override
+			public String name() {
+				return "slow";
+			}
+
+			@Override
+			public CallToolResult call(ToolCall call) {
+				call.log("starting");
+				call.progress(1, 2.0, "half way");
+				call.progress(2, 2.0, "done");
+				return ToolResults.text("finished");
+			}
+		};
+		var server = McpServer.of(db)
+			.withPort(freePort())
+			.withExtension(reg -> reg.tool(slowTool, """
+				{"name": "slow", "inputSchema": {"type": "object"}}"""))
+			.start();
+
+		var progress = new CopyOnWriteArrayList<McpSchema.ProgressNotification>();
+		var logs = new CopyOnWriteArrayList<McpSchema.LoggingMessageNotification>();
+		var json = new JacksonMcpJsonMapper(JsonMapper.builder().build());
+		var transport = HttpClientStreamableHttpTransport
+			.builder("http://127.0.0.1:" + server.port())
+			.endpoint(McpEndpoint.PATH)
+			.jsonMapper(json)
+			.build();
+		try (var client = McpClient.sync(transport)
+			.progressConsumer(progress::add)
+			.loggingConsumer(logs::add)
+			.build()) {
+			client.initialize();
+			var result = client.callTool(CallToolRequest.builder("slow")
+				.arguments(Map.of())
+				.progressToken("token-1")
+				.build());
+			assertEquals("finished", textOf(result));
+
+			// notifications are delivered asynchronously
+			for (int i = 0; i < 50 && (progress.size() < 2 || logs.isEmpty()); i++) {
+				Thread.sleep(50);
+			}
+			assertEquals(2, progress.size());
+			assertEquals("token-1", progress.getFirst().progressToken());
+			assertEquals("done", progress.get(1).message());
+			assertEquals(1, logs.size());
+			assertEquals("starting", logs.getFirst().data());
+			assertEquals("slow", logs.getFirst().logger());
+		} finally {
+			server.stop();
+		}
 	}
 
 	@Test

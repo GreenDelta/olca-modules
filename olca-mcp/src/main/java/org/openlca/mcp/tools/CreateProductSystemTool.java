@@ -23,7 +23,8 @@ class CreateProductSystemTool implements McpTool {
 	}
 
 	@Override
-	public CallToolResult call(ToolArgs args) {
+	public CallToolResult call(ToolCall call) {
+		var args = call.args();
 		var processId = args.string("processId").orElse(null);
 		if (processId == null)
 			return ToolResults.error("the @id of a process is required");

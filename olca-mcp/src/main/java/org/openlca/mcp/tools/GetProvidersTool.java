@@ -18,7 +18,8 @@ class GetProvidersTool implements McpTool {
 	}
 
 	@Override
-	public CallToolResult call(ToolArgs args) {
+	public CallToolResult call(ToolCall call) {
+		var args = call.args();
 		var flowId = args.string("flowId").orElse(null);
 		if (flowId == null)
 			return ToolResults.error("the @id of a flow is required");
