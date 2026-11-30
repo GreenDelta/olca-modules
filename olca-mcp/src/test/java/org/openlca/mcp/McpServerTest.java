@@ -79,7 +79,7 @@ public class McpServerTest {
 			assertTrue(init.instructions().contains("Use echo"));
 
 			var tools = toolNamesOf(client);
-			assertEquals(9, tools.size());
+			assertEquals(13, tools.size()); // 12 core tools + echo
 			assertTrue(tools.contains("echo"));
 			assertTrue(tools.contains("save_data"));
 
@@ -167,7 +167,10 @@ public class McpServerTest {
 			client.initialize();
 			assertEquals(Set.of(
 					"search_data", "get_data", "get_providers",
-					"get_usages", "get_parameters"),
+					"get_usages", "get_parameters",
+					// calculations do not change the database
+					"calculate", "get_result_overview", "list_results",
+					"dispose_result"),
 				toolNamesOf(client));
 		} finally {
 			server.stop();

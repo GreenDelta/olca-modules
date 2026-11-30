@@ -1,0 +1,67 @@
+{
+  "name": "calculate",
+  "title": "Calculate a product system or process",
+  "description": "Calculates the life cycle inventory and, if an impact assessment method is given, the impact assessment results of a product system or process. Waits until the result is ready (up to maxWaitSeconds) and returns a resultId together with the total impact results. Use get_result_overview for further results with this resultId. Results use memory on the server: call dispose_result when you no longer need a result. At most 5 results are kept; the least recently used result is disposed when a new calculation is started, and results that are not accessed for 30 minutes are disposed automatically.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "targetId": {
+        "type": "string",
+        "description": "The @id of the product system or process to calculate."
+      },
+      "targetType": {
+        "type": "string",
+        "enum": ["ProductSystem", "Process"],
+        "description": "The type of the calculation target; the default is ProductSystem. For a process, a product system is created on the fly with automatic linking of the providers."
+      },
+      "impactMethodId": {
+        "type": "string",
+        "description": "The @id of the impact assessment method (ImpactMethod). Without a method, only inventory results are calculated."
+      },
+      "nwSetId": {
+        "type": "string",
+        "description": "The @id of a normalization and weighting set of the impact assessment method; optional."
+      },
+      "amount": {
+        "type": "number",
+        "description": "The amount of the reference flow in its reference unit; the default is the amount of the quantitative reference of the target."
+      },
+      "allocation": {
+        "type": "string",
+        "enum": [
+          "USE_DEFAULT_ALLOCATION",
+          "PHYSICAL_ALLOCATION",
+          "ECONOMIC_ALLOCATION",
+          "CAUSAL_ALLOCATION",
+          "NO_ALLOCATION"
+        ],
+        "description": "The allocation method for multi-output processes; the default is USE_DEFAULT_ALLOCATION, which uses the default allocation method of each process."
+      },
+      "withCosts": {
+        "type": "boolean",
+        "description": "If true, life cycle costs are calculated too; the default is false."
+      },
+      "withRegionalization": {
+        "type": "boolean",
+        "description": "If true, a regionalized impact assessment is performed; the default is false."
+      },
+      "parameters": {
+        "type": "array",
+        "description": "Parameter redefinitions in the openLCA JSON-LD format, e.g. [{\"name\": \"p\", \"value\": 42}] for a global parameter or with a \"context\" reference for a process or impact category parameter. If not given, the baseline parameter set of the product system is used.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "maxWaitSeconds": {
+        "type": "integer",
+        "description": "The maximum time to wait for the result (0 to 600, default 60). If the calculation takes longer, the state 'running' is returned and you can wait for the result with get_result_overview."
+      }
+    },
+    "required": ["targetId"]
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+  }
+}

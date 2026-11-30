@@ -7,6 +7,7 @@ import org.openlca.commons.Strings;
 import org.openlca.core.model.ModelType;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -85,6 +86,24 @@ public record ToolArgs(Map<String, Object> map) {
 			return elem.isJsonObject()
 					? Optional.of(elem.getAsJsonObject())
 					: Optional.empty();
+		} catch (Exception _) {
+			return Optional.empty();
+		}
+	}
+
+	/// Returns the argument as a Gson array. Like for objects, string values
+	/// are parsed, as agents sometimes pass JSON arrays as strings.
+	public Optional<JsonArray> jsonArray(String key) {
+		var val = map.get(key);
+		if (val == null)
+			return Optional.empty();
+		try {
+			var elem = val instanceof String s
+				? JsonParser.parseString(s)
+				: gson.toJsonTree(val);
+			return elem.isJsonArray()
+				? Optional.of(elem.getAsJsonArray())
+				: Optional.empty();
 		} catch (Exception _) {
 			return Optional.empty();
 		}

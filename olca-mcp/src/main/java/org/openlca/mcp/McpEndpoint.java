@@ -8,9 +8,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 import org.openlca.core.database.IDatabase;
+import org.openlca.core.library.reader.LibReaderRegistry;
 import org.openlca.mcp.McpRegistry.ToolSpec;
 import org.openlca.mcp.tools.CoreTools;
 import org.openlca.mcp.tools.DataSync;
+import org.openlca.mcp.tools.ResultStore;
 import org.openlca.mcp.tools.ToolArgs;
 import org.openlca.mcp.tools.ToolCall;
 import org.openlca.mcp.tools.ToolContext;
@@ -54,7 +56,13 @@ public final class McpEndpoint implements AutoCloseable {
 	/// - major: breaking changes, e.g. renamed or removed tools or arguments
 	/// - minor: compatible extensions, e.g. new tools or optional arguments
 	/// - patch: fixes, e.g. of tool descriptions
-	public static final String API_VERSION = "1.0.0";
+	///
+	/// History:
+	///
+	/// - 1.1.0: calculation tools `calculate`, `get_result_overview`,
+	///   `list_results`, `dispose_result`
+	/// - 1.0.0: data tools
+	public static final String API_VERSION = "1.1.0";
 
 	/// The server info that is sent to the client when it connects.
 	public static final McpSchema.Implementation SERVER_INFO =
@@ -68,6 +76,7 @@ public final class McpEndpoint implements AutoCloseable {
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 	private final IDatabase db;
+	private final ResultStore results;
 	private final List<McpSchema.Tool> tools;
 	private final HttpServletStreamableServerTransportProvider transport;
 	private final McpSyncServer mcp;
@@ -85,7 +94,9 @@ public final class McpEndpoint implements AutoCloseable {
 
 		// collect the tools first, as this fails on invalid tool definitions,
 		// and the transport starts background threads when it is created
-		var registry = new McpRegistry(ToolContext.of(db, b.sync), json);
+		this.results = new ResultStore(db, b.libraries);
+		var registry = new McpRegistry(
+			ToolContext.of(db, b.sync, results), json);
 		new CoreTools().contribute(registry);
 		for (var ext : b.extensions) {
 			ext.contribute(registry);
@@ -202,7 +213,13 @@ public final class McpEndpoint implements AutoCloseable {
 		listeners.remove(listener);
 	}
 
-	/// Closes all sessions of the endpoint. It does not close the database.
+	/// The calculation results of this endpoint.
+	public ResultStore results() {
+		return results;
+	}
+
+	/// Closes all sessions of the endpoint and disposes all calculation
+	/// results. It does not close the database.
 	@Override
 	public void close() {
 		try {
@@ -210,6 +227,7 @@ public final class McpEndpoint implements AutoCloseable {
 		} catch (Exception e) {
 			log.warn("failed to close MCP sessions", e);
 		}
+		results.close();
 	}
 
 	public static final class Builder {
@@ -218,9 +236,18 @@ public final class McpEndpoint implements AutoCloseable {
 		private final List<McpExtension> extensions = new ArrayList<>();
 		private DataSync sync = DataSync.NONE;
 		private boolean readOnly;
+		private LibReaderRegistry libraries;
 
 		private Builder(IDatabase db) {
 			this.db = Objects.requireNonNull(db, "the database is required");
+		}
+
+		/// Sets the library readers for calculations with library data. The
+		/// endpoint does not dispose the readers: the caller owns them and
+		/// must dispose them after the endpoint was closed.
+		public Builder withLibraries(LibReaderRegistry libraries) {
+			this.libraries = libraries;
+			return this;
 		}
 
 		/// Sets the synchronization of data changes, e.g. with the UI of the

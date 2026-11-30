@@ -1,0 +1,45 @@
+{
+  "name": "get_result_overview",
+  "title": "Get the total results of a calculation",
+  "description": "Returns the total results of a calculation: the total impact results, the normalized and weighted impact results (if a normalization and weighting set was used), the total costs (if costs were calculated), and the inventory flows with the largest absolute amounts. If the calculation is still running, waits for it (up to maxWaitSeconds).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resultId": {
+        "type": "string",
+        "description": "The resultId returned by calculate."
+      },
+      "include": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": ["impacts", "normalized", "weighted", "costs", "flows"]
+        },
+        "description": "The parts of the result to return; the default is [\"impacts\", \"normalized\", \"weighted\", \"costs\"]. Inventory flows are only returned when \"flows\" is included."
+      },
+      "flowDirection": {
+        "type": "string",
+        "enum": ["input", "output"],
+        "description": "Only return inventory inputs (e.g. resources) or outputs (e.g. emissions); the default is both."
+      },
+      "flowQuery": {
+        "type": "string",
+        "description": "Only return inventory flows whose name contains all words of this query (case-insensitive)."
+      },
+      "flowLimit": {
+        "type": "integer",
+        "description": "The maximum number of inventory flows, sorted by their absolute amount (1 to 500, default 20)."
+      },
+      "maxWaitSeconds": {
+        "type": "integer",
+        "description": "The maximum time to wait if the calculation is still running (0 to 600, default 60)."
+      }
+    },
+    "required": ["resultId"]
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+  }
+}

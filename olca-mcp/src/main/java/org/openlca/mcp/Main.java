@@ -28,6 +28,7 @@ public final class Main {
 			var server = McpServer.of(config.db())
 				.withPort(port)
 				.withReadOnly(config.isReadonly())
+				.withLibraries(config.libraries().orElse(null))
 				.start();
 
 			Runtime.getRuntime().addShutdownHook(new Thread(() -> {

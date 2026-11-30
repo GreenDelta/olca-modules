@@ -1,0 +1,14 @@
+{
+  "name": "list_results",
+  "title": "List the open calculation results",
+  "description": "Lists the open calculation results of the server with their resultId, calculation target, impact assessment method, age, and idle time. Use this to find a resultId again or to check which results should be disposed. Listing does not count as an access of the results.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+  }
+}

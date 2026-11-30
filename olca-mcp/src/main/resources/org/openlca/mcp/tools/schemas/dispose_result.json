@@ -1,0 +1,24 @@
+{
+  "name": "dispose_result",
+  "title": "Dispose a calculation result",
+  "description": "Disposes a calculation result and frees its memory on the server. Call this when you no longer need a result. With all=true, all open results are disposed. This does not change any data in the database.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resultId": {
+        "type": "string",
+        "description": "The resultId of the result to dispose."
+      },
+      "all": {
+        "type": "boolean",
+        "description": "If true, all open results are disposed; the default is false."
+      }
+    }
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  }
+}

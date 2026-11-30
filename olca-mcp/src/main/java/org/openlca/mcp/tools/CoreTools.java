@@ -23,7 +23,11 @@ public final class CoreTools implements McpExtension {
 			.tool(new GetProvidersTool(ctx))
 			.tool(new GetUsagesTool(ctx))
 			.tool(new GetParametersTool(ctx))
-			.tool(new CreateProductSystemTool(ctx));
+			.tool(new CreateProductSystemTool(ctx))
+			.tool(new CalculateTool(ctx))
+			.tool(new ResultOverviewTool(ctx))
+			.tool(new ListResultsTool(ctx))
+			.tool(new DisposeResultTool(ctx));
 	}
 
 	/// Returns the general instructions that are sent to the agent when it

@@ -8,6 +8,7 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.openlca.core.database.IDatabase;
+import org.openlca.core.library.reader.LibReaderRegistry;
 import org.openlca.mcp.tools.DataSync;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -127,6 +128,12 @@ public final class McpServer {
 		/// See [McpEndpoint.Builder#withReadOnly(boolean)].
 		public Builder withReadOnly(boolean readOnly) {
 			endpoint.withReadOnly(readOnly);
+			return this;
+		}
+
+		/// See [McpEndpoint.Builder#withLibraries(LibReaderRegistry)].
+		public Builder withLibraries(LibReaderRegistry libraries) {
+			endpoint.withLibraries(libraries);
 			return this;
 		}
 

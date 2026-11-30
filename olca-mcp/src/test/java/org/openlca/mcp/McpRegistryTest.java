@@ -52,7 +52,8 @@ public class McpRegistryTest {
 		assertEquals(Set.of(
 			"search_data", "get_data", "save_data", "delete_data",
 			"get_providers", "get_usages", "get_parameters",
-			"create_product_system"), names);
+			"create_product_system", "calculate", "get_result_overview",
+			"list_results", "dispose_result"), names);
 		for (var spec : reg.tools()) {
 			assertNotNull(spec.definition().description());
 			assertNotNull(spec.definition().annotations());
