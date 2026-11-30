@@ -1,0 +1,87 @@
+package org.openlca.ipc;
+
+import java.lang.reflect.Method;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.openlca.commons.Strings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/// Dispatches JSON-RPC requests to the `@Rpc` annotated methods of registered
+/// handlers. The dispatcher is independent of the HTTP layer, so that the same
+/// methods can be served by the standalone [Server] or by an [IpcServlet] that
+/// is mounted into another server (e.g. together with the MCP server).
+public class RpcDispatcher {
+
+	private final Logger log = LoggerFactory.getLogger(getClass());
+	private final ConcurrentHashMap<String, Handler> handlers =
+		new ConcurrentHashMap<>();
+
+	/// Registers the `@Rpc` annotated methods of the given handler as request
+	/// handlers. A method must take an [RpcRequest] as its only parameter and
+	/// return an [RpcResponse]. Methods with an already registered name are
+	/// ignored.
+	public void register(Object handler) {
+		if (handler == null)
+			return;
+		log.info("Register @Rpc methods from instance of {}", handler.getClass());
+		try {
+			var error = "Cannot register method for {}: it must take an "
+				+ "RpcRequest parameter and return an RpcResponse";
+			for (var method : handler.getClass().getMethods()) {
+				if (!method.isAnnotationPresent(Rpc.class))
+					continue;
+				var methodId = method.getAnnotation(Rpc.class).value();
+				if (handlers.containsKey(methodId)) {
+					log.error("A handler for '{}' is already registered", methodId);
+					continue;
+				}
+				var paramTypes = method.getParameterTypes();
+				if (paramTypes.length != 1
+					|| !Objects.equals(paramTypes[0], RpcRequest.class)) {
+					log.error(error, methodId);
+					continue;
+				}
+				if (!Objects.equals(method.getReturnType(), RpcResponse.class)) {
+					log.error(error, methodId);
+					continue;
+				}
+				handlers.put(methodId, new Handler(handler, method));
+				log.info("Registered method {}", methodId);
+			}
+		} catch (Exception e) {
+			log.error("Failed to register handlers", e);
+		}
+	}
+
+	/// Calls the handler of the given request and returns its response. Never
+	/// returns `null`; errors are returned as error responses.
+	public RpcResponse dispatch(RpcRequest req) {
+		if (req == null)
+			return Responses.requestError("empty request");
+		if (Strings.isBlank(req.method))
+			return Responses.unknownMethod(req);
+		var handler = handlers.get(req.method);
+		if (handler == null)
+			return Responses.unknownMethod(req);
+		log.trace("Call method {}", req.method);
+		return handler.invoke(req);
+	}
+
+	private record Handler(Object instance, Method method) {
+
+		RpcResponse invoke(RpcRequest req) {
+			try {
+				Object result = method.invoke(instance, req);
+				if (!(result instanceof RpcResponse r))
+					return Responses.error(500, result
+						+ " is not an RpcResponse", req);
+				return r;
+			} catch (Exception e) {
+				return Responses.error(500, "Failed to call method "
+					+ method + ": " + e.getMessage(), req);
+			}
+		}
+	}
+}

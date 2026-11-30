@@ -12,6 +12,7 @@
 
 		<!-- versions that are used in more than one dependency declaration -->
 		<protobuf.version>4.36.2</protobuf.version>
+		<jetty.version>12.1.15</jetty.version>
 	</properties>
 
 	<groupId>org.openlca</groupId>
@@ -147,6 +148,13 @@
 				<groupId>tools.jackson.core</groupId>
 				<artifactId>jackson-core</artifactId>
 				<version>3.2.4</version>
+			</dependency>
+
+			<!-- the HTTP server of the IPC and MCP servers -->
+			<dependency>
+				<groupId>org.eclipse.jetty.ee11</groupId>
+				<artifactId>jetty-ee11-servlet</artifactId>
+				<version>${jetty.version}</version>
 			</dependency>
 
 		</dependencies>

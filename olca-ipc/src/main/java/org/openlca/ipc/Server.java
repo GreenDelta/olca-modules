@@ -1,14 +1,12 @@
 package org.openlca.ipc;
 
-import java.io.InputStreamReader;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
 
-import org.openlca.commons.Strings;
+import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
+import org.eclipse.jetty.ee11.servlet.ServletHolder;
+import org.eclipse.jetty.server.ServerConnector;
+import org.eclipse.jetty.server.handler.GracefulHandler;
+import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.openlca.core.services.JsonResultService;
 import org.openlca.core.services.ServerConfig;
 import org.openlca.ipc.handlers.DataHandler;
@@ -19,27 +17,44 @@ import org.openlca.ipc.handlers.RuntimeHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.google.gson.Gson;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-
+/// The standalone IPC server. It serves the JSON-RPC protocol via an embedded
+/// Jetty server on the port of the configuration, on all network interfaces.
+/// The RPC methods are registered in an [RpcDispatcher]; via [#dispatcher()]
+/// and [IpcServlet], the same methods can also be mounted into another server.
 public class Server {
 
-	private final ServerConfig config;
-	private final HttpServer http;
 	private final Logger log = LoggerFactory.getLogger(getClass());
-	private final HashMap<String, Handler> handlers = new HashMap<>();
+	private final ServerConfig config;
+	private final RpcDispatcher dispatcher = new RpcDispatcher();
+	private final org.eclipse.jetty.server.Server jetty;
+	private final String threadName;
 
 	public Server(ServerConfig config) {
 		this.config = config;
-		try {
-			http = HttpServer.create(new InetSocketAddress(config.port()), 0);
-			http.createContext("/", this::handle);
-			http.setExecutor(Executors.newFixedThreadPool(
-					Math.max(config.threadCount(), 1)));
-		} catch (Exception e) {
-			throw new RuntimeException("failed to create server", e);
-		}
+		this.threadName = "olca-ipc-" + config.port();
+
+		// the thread pool of Jetty contains also the acceptor and selector
+		// threads, so we do not limit it to the thread count of the
+		// configuration; the number of requests that are processed in parallel
+		// is limited by the servlet instead
+		var threads = new QueuedThreadPool();
+		threads.setName(threadName);
+
+		jetty = new org.eclipse.jetty.server.Server(threads);
+		var connector = new ServerConnector(jetty);
+		connector.setPort(config.port()); // no host: all network interfaces
+		jetty.addConnector(connector);
+
+		var context = new ServletContextHandler();
+		context.setContextPath("/");
+		var servlet = new IpcServlet(dispatcher, config.threadCount());
+		context.addServlet(new ServletHolder(servlet), "/*");
+
+		// on stop, Jetty first stops accepting new connections and then waits
+		// up to the stop timeout for running requests, e.g. so that the
+		// response of `runtime/shutdown` is still sent
+		jetty.setHandler(new GracefulHandler(context));
+		jetty.setStopTimeout(1000);
 	}
 
 	public Server withDefaultHandlers() {
@@ -54,41 +69,15 @@ public class Server {
 		return this;
 	}
 
-	/**
-	 * Registers the `Rpc` annotated methods of the given handler as request
-	 * handlers.
-	 */
+	/// Registers the `Rpc` annotated methods of the given handler as request
+	/// handlers.
 	public void register(Object handler) {
-		if (handler == null)
-			return;
-		log.info("Register @Rpc methods from instance of {}", handler.getClass());
-		try {
-			var error = "Cannot register method for {}: it must take an"
-					+ "RpcRequest parameter and return an RpcResponse";
-			for (var method : handler.getClass().getMethods()) {
-				if (!method.isAnnotationPresent(Rpc.class))
-					continue;
-				var methodId = method.getAnnotation(Rpc.class).value();
-				if (handlers.containsKey(methodId)) {
-					log.error("A handler for '{}' is already registered", methodId);
-					continue;
-				}
-				var paramTypes = method.getParameterTypes();
-				if (paramTypes.length != 1
-						|| !Objects.equals(paramTypes[0], RpcRequest.class)) {
-					log.error(error, methodId);
-					continue;
-				}
-				if (!Objects.equals(method.getReturnType(), RpcResponse.class)) {
-					log.error(error, methodId);
-					continue;
-				}
-				handlers.put(methodId, new Handler(handler, method));
-				log.info("Registered method {}", methodId);
-			}
-		} catch (Exception e) {
-			log.error("Failed to register handlers", e);
-		}
+		dispatcher.register(handler);
+	}
+
+	/// Returns the dispatcher with the registered RPC methods of this server.
+	public RpcDispatcher dispatcher() {
+		return dispatcher;
 	}
 
 	public int getListeningPort() {
@@ -96,73 +85,43 @@ public class Server {
 	}
 
 	public void start() {
-		http.start();
+		try {
+			jetty.start();
+		} catch (Exception e) {
+			try {
+				jetty.stop();
+			} catch (Exception _) {
+			}
+			throw new RuntimeException(
+				"failed to start IPC server on port " + config.port(), e);
+		}
 	}
 
 	public void stop() {
-		http.stop(1);
+		if (isServerThread()) {
+			// the server is stopped from a request, e.g. `runtime/shutdown`;
+			// we stop Jetty in a separate thread, as it waits for the running
+			// requests, including this one, to finish
+			new Thread(this::stopJetty, threadName + "-stop").start();
+		} else {
+			stopJetty();
+		}
 		config.dispose();
 	}
 
-	private void handle(HttpExchange t) {
-		var method = t.getRequestMethod();
-		if (!"POST".equals(method)) {
-			serve(t, Responses.requestError("only HTTP POST is allowed"));
-			return;
-		}
-		try (var body = t.getRequestBody();
-				 var reader = new InputStreamReader(body, StandardCharsets.UTF_8)) {
-			var req = new Gson().fromJson(reader, RpcRequest.class);
-			log.trace("handle request {}/{}", req.id, req.method);
-			serve(t, getResponse(req));
-		} catch (Exception e) {
-			serve(t, Responses.requestError(
-					"failed to parse request body: " + e.getMessage()));
-		}
-
+	private boolean isServerThread() {
+		return Thread.currentThread().getName().startsWith(threadName + "-");
 	}
 
-	private RpcResponse getResponse(RpcRequest req) {
-		if (Strings.isBlank(req.method))
-			return Responses.unknownMethod(req);
-		Handler handler = handlers.get(req.method);
-		if (handler == null)
-			return Responses.unknownMethod(req);
-		log.trace("Call method {}", req.method);
-		return handler.invoke(req);
-	}
-
-	private void serve(HttpExchange t, RpcResponse r) {
+	private void stopJetty() {
 		try {
-			var headers = t.getResponseHeaders();
-			headers.put("Content-Type", List.of("application/json"));
-			headers.put("Access-Control-Allow-Origin", List.of("*"));
-			headers.put("Access-Control-Allow-Methods", List.of("POST"));
-			headers.put("Access-Control-Allow-Headers",
-					List.of("Content-Type, Allow-Control-Allow-Headers"));
-			var json = new Gson().toJson(r).getBytes(StandardCharsets.UTF_8);
-			t.sendResponseHeaders(200, json.length);
-			try (var body = t.getResponseBody()) {
-				body.write(json);
-			}
+			jetty.stop();
+		} catch (TimeoutException e) {
+			// the graceful shutdown timed out, e.g. because clients keep idle
+			// connections open; Jetty is stopped anyway in this case
+			log.debug("graceful shutdown of IPC server timed out", e);
 		} catch (Exception e) {
-			throw new RuntimeException("failed to serve response", e);
-		}
-	}
-
-	private record Handler(Object instance, java.lang.reflect.Method method) {
-
-		RpcResponse invoke(RpcRequest req) {
-			try {
-				Object result = method.invoke(instance, req);
-				if (!(result instanceof RpcResponse))
-					return Responses.error(500, result
-							+ " is not an RpcResponse", req);
-				return (RpcResponse) result;
-			} catch (Exception e) {
-				return Responses.error(500, "Failed to call method "
-						+ method + ": " + e.getMessage(), req);
-			}
+			throw new RuntimeException("failed to stop IPC server", e);
 		}
 	}
 
