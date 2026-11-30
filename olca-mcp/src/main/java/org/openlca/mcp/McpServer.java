@@ -130,12 +130,6 @@ public final class McpServer {
 			return this;
 		}
 
-		/// See [McpEndpoint.Builder#withVersion(String)].
-		public Builder withVersion(String version) {
-			endpoint.withVersion(version);
-			return this;
-		}
-
 		public Builder withExtension(McpExtension extension) {
 			endpoint.withExtension(extension);
 			return this;

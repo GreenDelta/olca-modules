@@ -45,6 +45,27 @@ public final class McpEndpoint implements AutoCloseable {
 	/// The path of the endpoint.
 	public static final String PATH = "/mcp";
 
+	/// The version of the openLCA MCP API: the core tools with their names,
+	/// arguments, and results. It is reported as the version in the server
+	/// info and is independent of the version of the MCP protocol, which is
+	/// negotiated by the SDK, and of the openLCA version. We use semantic
+	/// versioning:
+	///
+	/// - major: breaking changes, e.g. renamed or removed tools or arguments
+	/// - minor: compatible extensions, e.g. new tools or optional arguments
+	/// - patch: fixes, e.g. of tool descriptions
+	public static final String API_VERSION = "1.0.0";
+
+	/// The server info that is sent to the client when it connects.
+	public static final McpSchema.Implementation SERVER_INFO =
+		new McpSchema.Implementation(
+			"openLCA",
+			"openLCA MCP",
+			API_VERSION,
+			"Access to an openLCA database for life cycle assessment modelling",
+			null,
+			"https://www.openlca.org");
+
 	private final Logger log = LoggerFactory.getLogger(getClass());
 	private final IDatabase db;
 	private final List<McpSchema.Tool> tools;
@@ -95,7 +116,7 @@ public final class McpEndpoint implements AutoCloseable {
 			.build();
 
 		mcp = io.modelcontextprotocol.server.McpServer.sync(transport)
-			.serverInfo("openLCA", b.version)
+			.serverInfo(SERVER_INFO)
 			.instructions(registry.instructions())
 			.jsonMapper(json)
 			.jsonSchemaValidator(new DefaultJsonSchemaValidator(jackson))
@@ -197,7 +218,6 @@ public final class McpEndpoint implements AutoCloseable {
 		private final List<McpExtension> extensions = new ArrayList<>();
 		private DataSync sync = DataSync.NONE;
 		private boolean readOnly;
-		private String version = defaultVersion();
 
 		private Builder(IDatabase db) {
 			this.db = Objects.requireNonNull(db, "the database is required");
@@ -214,15 +234,6 @@ public final class McpEndpoint implements AutoCloseable {
 		/// are available.
 		public Builder withReadOnly(boolean readOnly) {
 			this.readOnly = readOnly;
-			return this;
-		}
-
-		/// Sets the version that is reported in the server info, e.g. the
-		/// version of the openLCA application.
-		public Builder withVersion(String version) {
-			if (version != null && !version.isBlank()) {
-				this.version = version;
-			}
 			return this;
 		}
 
@@ -245,11 +256,6 @@ public final class McpEndpoint implements AutoCloseable {
 
 		public McpEndpoint build() {
 			return new McpEndpoint(this);
-		}
-
-		private static String defaultVersion() {
-			var v = McpEndpoint.class.getPackage().getImplementationVersion();
-			return v != null ? v : "dev";
 		}
 	}
 }

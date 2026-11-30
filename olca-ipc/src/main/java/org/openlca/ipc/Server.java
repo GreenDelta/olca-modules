@@ -23,6 +23,18 @@ import org.slf4j.LoggerFactory;
 /// and [IpcServlet], the same methods can also be mounted into another server.
 public class Server {
 
+	/// The version of the openLCA IPC API: the JSON-RPC methods with their
+	/// parameters and results. It can be requested with the method
+	/// `runtime/version` and is independent of the openLCA version. We use
+	/// semantic versioning:
+	///
+	/// - major: breaking changes, e.g. renamed or removed methods or parameters
+	/// - minor: compatible extensions, e.g. new methods or optional parameters
+	/// - patch: fixes
+	///
+	/// Version 2 is the protocol of openLCA 2; 2.1 added `runtime/version`.
+	public static final String API_VERSION = "2.1.0";
+
 	private final Logger log = LoggerFactory.getLogger(getClass());
 	private final ServerConfig config;
 	private final RpcDispatcher dispatcher = new RpcDispatcher();

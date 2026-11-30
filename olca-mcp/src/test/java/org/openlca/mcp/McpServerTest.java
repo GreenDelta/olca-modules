@@ -73,6 +73,8 @@ public class McpServerTest {
 		try (var client = clientOf(server)) {
 			var init = client.initialize();
 			assertEquals("openLCA", init.serverInfo().name());
+			assertEquals("openLCA MCP", init.serverInfo().title());
+			assertEquals(McpEndpoint.API_VERSION, init.serverInfo().version());
 			assertTrue(init.instructions().contains("search_data"));
 			assertTrue(init.instructions().contains("Use echo"));
 

@@ -87,6 +87,17 @@ public class ServerTest {
 	}
 
 	@Test
+	public void testVersion() throws Exception {
+		var r = post("/", "{\"jsonrpc\":\"2.0\",\"id\":1,"
+			+ "\"method\":\"runtime/version\"}");
+		var resp = gson.fromJson(r.body(), RpcResponse.class);
+		assertNull(resp.error);
+		var obj = resp.result.getAsJsonObject();
+		assertEquals("openLCA IPC", obj.get("name").getAsString());
+		assertEquals(Server.API_VERSION, obj.get("version").getAsString());
+	}
+
+	@Test
 	public void testShutdown() throws Exception {
 		var r = post("/", "{\"jsonrpc\":\"2.0\",\"id\":1,"
 			+ "\"method\":\"runtime/shutdown\"}");
