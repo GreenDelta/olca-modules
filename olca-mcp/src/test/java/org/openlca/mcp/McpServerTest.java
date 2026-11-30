@@ -1,0 +1,172 @@
+package org.openlca.mcp;
+
+import static org.junit.Assert.*;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
+
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.openlca.core.database.Derby;
+import org.openlca.core.database.IDatabase;
+import org.openlca.core.model.Flow;
+import org.openlca.core.model.FlowType;
+
+import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import tools.jackson.databind.json.JsonMapper;
+
+/// Tests the server with the MCP client of the SDK over HTTP.
+public class McpServerTest {
+
+	private static IDatabase db;
+
+	@BeforeClass
+	public static void setup() {
+		db = Derby.createInMemory();
+		db.insert(Flow.of("Steel", FlowType.PRODUCT_FLOW, null));
+	}
+
+	@AfterClass
+	public static void tearDown() throws Exception {
+		db.close();
+	}
+
+	@Test
+	public void testCoreAndExtensionTools() throws Exception {
+		var events = new CopyOnWriteArrayList<ToolCallEvent>();
+		var server = McpServer.of(db)
+			.withPort(freePort())
+			.withExtension(reg -> reg
+				.instructions("Use echo to test the connection.")
+				.tool(new McpRegistryTest.EchoTool(), """
+					{
+					  "name": "echo",
+					  "description": "Returns the message.",
+					  "inputSchema": {
+					    "type": "object",
+					    "properties": { "message": { "type": "string" } }
+					  },
+					  "annotations": { "readOnlyHint": true }
+					}"""))
+			.start();
+		server.addListener(events::add);
+
+		try (var client = clientOf(server)) {
+			var init = client.initialize();
+			assertEquals("openLCA", init.serverInfo().name());
+			assertTrue(init.instructions().contains("search_data"));
+			assertTrue(init.instructions().contains("Use echo"));
+
+			var tools = toolNamesOf(client);
+			assertEquals(9, tools.size());
+			assertTrue(tools.contains("echo"));
+			assertTrue(tools.contains("save_data"));
+
+			var echo = client.callTool(new CallToolRequest(
+				"echo", Map.of("message", "hello")));
+			assertEquals("hello", textOf(echo));
+
+			var search = client.callTool(new CallToolRequest(
+				"search_data", Map.of("type", "Flow", "query", "steel")));
+			assertFalse(search.isError());
+			assertTrue(textOf(search).contains("\"total\":1"));
+		} finally {
+			server.stop();
+		}
+
+		assertEquals(List.of("echo", "search_data"),
+			events.stream().map(ToolCallEvent::tool).toList());
+	}
+
+	@Test
+	public void testReadOnly() throws Exception {
+		var server = McpServer.of(db)
+			.withPort(freePort())
+			.withReadOnly(true)
+			.start();
+		try (var client = clientOf(server)) {
+			client.initialize();
+			assertEquals(Set.of(
+					"search_data", "get_data", "get_providers",
+					"get_usages", "get_parameters"),
+				toolNamesOf(client));
+		} finally {
+			server.stop();
+		}
+	}
+
+	@Test
+	public void testForeignOriginIsRejected() throws Exception {
+		var server = McpServer.of(db).withPort(freePort()).start();
+		try {
+			var req = HttpRequest.newBuilder(URI.create(server.url()))
+				.header("Content-Type", "application/json")
+				.header("Accept", "application/json, text/event-stream")
+				.header("Origin", "https://example.com")
+				.POST(HttpRequest.BodyPublishers.ofString(
+					"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"))
+				.build();
+			try (var http = HttpClient.newHttpClient()) {
+				var resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+				assertTrue("status: " + resp.statusCode(), resp.statusCode() >= 400);
+			}
+		} finally {
+			server.stop();
+		}
+	}
+
+	@Test
+	public void testPortInUse() throws Exception {
+		var port = freePort();
+		var server = McpServer.of(db).withPort(port).start();
+		try {
+			McpServer.of(db).withPort(port).start();
+			fail("a second server on the same port should fail to start");
+		} catch (IOException _) {
+			// expected
+		} finally {
+			server.stop();
+		}
+	}
+
+	private static McpSyncClient clientOf(McpServer server) {
+		var json = new JacksonMcpJsonMapper(JsonMapper.builder().build());
+		var transport = HttpClientStreamableHttpTransport
+			.builder("http://127.0.0.1:" + server.port())
+			.endpoint(McpEndpoint.PATH)
+			.jsonMapper(json)
+			.build();
+		return McpClient.sync(transport).build();
+	}
+
+	private static Set<String> toolNamesOf(McpSyncClient client) {
+		return client.listTools().tools().stream()
+			.map(McpSchema.Tool::name)
+			.collect(Collectors.toSet());
+	}
+
+	private static String textOf(McpSchema.CallToolResult result) {
+		return ((McpSchema.TextContent) result.content().getFirst()).text();
+	}
+
+	private static int freePort() throws IOException {
+		try (var socket = new ServerSocket(0)) {
+			return socket.getLocalPort();
+		}
+	}
+}

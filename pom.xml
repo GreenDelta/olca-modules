@@ -13,6 +13,7 @@
 		<!-- versions that are used in more than one dependency declaration -->
 		<protobuf.version>4.36.2</protobuf.version>
 		<jetty.version>12.1.15</jetty.version>
+		<jackson.version>3.2.4</jackson.version>
 	</properties>
 
 	<groupId>org.openlca</groupId>
@@ -74,6 +75,7 @@
 		<module>olca-git</module>
 		<module>olca-io</module>
 		<module>olca-ipc</module>
+		<module>olca-mcp</module>
 		<module>olca-proto-io</module>
 		<module>olca-sd</module>
 	</modules>
@@ -142,12 +144,24 @@
 				<version>${protobuf.version}</version>
 			</dependency>
 
-			<!-- Jackson 3 (olca-git); other modules that use Jackson, like a
-			     future olca-mcp, must use the same version -->
+			<!-- Jackson 3, used by olca-git and olca-mcp (MCP SDK); all Jackson
+			     modules must have the same version -->
 			<dependency>
 				<groupId>tools.jackson.core</groupId>
 				<artifactId>jackson-core</artifactId>
-				<version>3.2.4</version>
+				<version>${jackson.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>tools.jackson.core</groupId>
+				<artifactId>jackson-databind</artifactId>
+				<version>${jackson.version}</version>
+			</dependency>
+			<dependency>
+				<!-- Jackson 3 still uses the 2.x annotations; this is the version
+				     required by jackson-databind 3.2.x (see jackson-bom) -->
+				<groupId>com.fasterxml.jackson.core</groupId>
+				<artifactId>jackson-annotations</artifactId>
+				<version>2.22</version>
 			</dependency>
 
 			<!-- the HTTP server of the IPC and MCP servers -->
