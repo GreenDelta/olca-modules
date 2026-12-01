@@ -52,7 +52,7 @@ public class CalculationToolsTest {
 		try (var socket = new ServerSocket(0)) {
 			port = socket.getLocalPort();
 		}
-		server = McpServer.of(db).withPort(port).start();
+		server = McpServer.of(db).withPort(port).start().orElseThrow();
 		var json = new JacksonMcpJsonMapper(JsonMapper.builder().build());
 		var transport = HttpClientStreamableHttpTransport
 			.builder("http://127.0.0.1:" + port)

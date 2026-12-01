@@ -18,25 +18,27 @@ public final class Main {
 	private Main() {
 	}
 
-	public static void main(String[] args) {
+	static void main(String[] args) {
 		var log = LoggerFactory.getLogger(Main.class);
 		try {
 			var config = ServerConfig.parse(args);
 			var port = config.args().containsKey("-port")
 				? config.port()
 				: McpServer.DEFAULT_PORT;
-			var server = McpServer.of(config.db())
+			var res = McpServer.of(config.db())
 				.withPort(port)
 				.withReadOnly(config.isReadonly())
 				.withLibraries(config.libraries().orElse(null))
 				.start();
+			if (res.isError()) {
+				System.err.println(res.error());
+				log.error(res.error());
+				System.exit(1);
+			}
+			var server = res.value();
 
 			Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-				try {
-					server.stop();
-				} catch (Exception e) {
-					log.error("failed to stop MCP server", e);
-				}
+				server.stop();
 				config.dispose();
 				try {
 					config.db().close();

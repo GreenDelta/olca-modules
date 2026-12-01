@@ -26,7 +26,7 @@ class Tests {
 					.withDataDir(DataDir.get())
 					.get();
 			server = new Server(config).withDefaultHandlers();
-			server.start();
+			server.start().orElseThrow();
 		}
 		return server;
 	}

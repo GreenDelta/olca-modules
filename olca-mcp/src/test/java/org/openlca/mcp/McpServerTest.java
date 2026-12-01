@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.openlca.commons.Res;
 import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.model.Flow;
@@ -67,7 +68,8 @@ public class McpServerTest {
 					  },
 					  "annotations": { "readOnlyHint": true }
 					}"""))
-			.start();
+			.start()
+			.orElseThrow();
 		server.addListener(events::add);
 
 		try (var client = clientOf(server)) {
@@ -121,7 +123,8 @@ public class McpServerTest {
 			.withPort(freePort())
 			.withExtension(reg -> reg.tool(slowTool, """
 				{"name": "slow", "inputSchema": {"type": "object"}}"""))
-			.start();
+			.start()
+			.orElseThrow();
 
 		var progress = new CopyOnWriteArrayList<McpSchema.ProgressNotification>();
 		var logs = new CopyOnWriteArrayList<McpSchema.LoggingMessageNotification>();
@@ -162,7 +165,8 @@ public class McpServerTest {
 		var server = McpServer.of(db)
 			.withPort(freePort())
 			.withReadOnly(true)
-			.start();
+			.start()
+			.orElseThrow();
 		try (var client = clientOf(server)) {
 			client.initialize();
 			assertEquals(Set.of(
@@ -179,7 +183,10 @@ public class McpServerTest {
 
 	@Test
 	public void testForeignOriginIsRejected() throws Exception {
-		var server = McpServer.of(db).withPort(freePort()).start();
+		var server = McpServer.of(db)
+			.withPort(freePort())
+			.start()
+			.orElseThrow();
 		try {
 			var req = HttpRequest.newBuilder(URI.create(server.url()))
 				.header("Content-Type", "application/json")
@@ -200,12 +207,12 @@ public class McpServerTest {
 	@Test
 	public void testPortInUse() throws Exception {
 		var port = freePort();
-		var server = McpServer.of(db).withPort(port).start();
+		var server = McpServer.of(db).withPort(port).start().orElseThrow();
 		try {
-			McpServer.of(db).withPort(port).start();
-			fail("a second server on the same port should fail to start");
-		} catch (IOException _) {
-			// expected
+			var res = McpServer.of(db).withPort(port).start();
+			assertTrue("a second server on the same port should fail to start",
+				res instanceof Res.Err<?> err
+					&& err.cause().orElse(null) instanceof IOException);
 		} finally {
 			server.stop();
 		}

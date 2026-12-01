@@ -7,6 +7,7 @@ import org.eclipse.jetty.ee11.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
+import org.openlca.commons.Res;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.library.reader.LibReaderRegistry;
 import org.openlca.mcp.tools.DataSync;
@@ -20,7 +21,8 @@ import org.slf4j.LoggerFactory;
 /// var server = McpServer.of(db)
 ///   .withPort(8090)
 ///   .withExtension(myExtension)
-///   .start();
+///   .start()
+///   .orElseThrow();
 /// // ...
 /// server.stop();
 /// ```
@@ -65,15 +67,16 @@ public final class McpServer {
 	}
 
 	/// Stops the server and closes all sessions. It does not close the
-	/// database.
+	/// database. Errors are logged but not thrown, as a caller cannot handle
+	/// them anyway.
 	public void stop() {
 		endpoint.close();
 		try {
 			jetty.stop();
+			log.info("stopped MCP server at {}", url());
 		} catch (Exception e) {
 			log.error("failed to stop Jetty server of MCP server", e);
 		}
-		log.info("stopped MCP server at {}", url());
 	}
 
 	/// Blocks the current thread until the server is stopped.
@@ -147,19 +150,24 @@ public final class McpServer {
 			return this;
 		}
 
-		/// Creates and starts the server. Throws an exception if a tool
-		/// definition is invalid or the server could not be started, e.g. when
-		/// the port is already in use.
-		public McpServer start() throws Exception {
-			var server = new McpServer(endpoint.build(), port);
+		/// Creates and starts the server. Returns an error if a tool definition
+		/// is invalid or the server could not be started, e.g. when the port is
+		/// already in use.
+		public Res<McpServer> start() {
+			McpServer server;
+			try {
+				server = new McpServer(endpoint.build(), port);
+			} catch (Exception e) {
+				return Res.error("failed to create MCP server", e);
+			}
 			try {
 				server.jetty.start();
 			} catch (Exception e) {
 				server.stop();
-				throw e;
+				return Res.error("failed to start MCP server on port " + port, e);
 			}
 			server.log.info("started MCP server at {}", server.url());
-			return server;
+			return Res.ok(server);
 		}
 	}
 }

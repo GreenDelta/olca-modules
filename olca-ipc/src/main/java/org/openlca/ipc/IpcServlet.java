@@ -16,11 +16,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /// Serves the JSON-RPC protocol of the IPC server over HTTP. The servlet can
 /// be used standalone in the [Server] or mounted into another Jetty server.
-///
-/// Requests are handled with the same rules as before the switch to Jetty:
-/// only `POST` requests are accepted on any path, responses are always sent
-/// with status 200 (errors are JSON-RPC error objects), and cross-origin
-/// requests from any origin are allowed.
 public class IpcServlet extends HttpServlet {
 
 	private final transient Logger log = LoggerFactory.getLogger(getClass());
@@ -40,13 +35,16 @@ public class IpcServlet extends HttpServlet {
 	}
 
 	@Override
-	protected void service(HttpServletRequest req, HttpServletResponse resp)
-		throws IOException {
+	protected void service(
+		HttpServletRequest req, HttpServletResponse resp
+	) throws IOException {
+
 		if (!"POST".equals(req.getMethod())) {
 			serve(resp, Responses.requestError("only HTTP POST is allowed"));
 			return;
 		}
 
+		// read the request
 		RpcRequest rpc;
 		try (var reader = new InputStreamReader(
 			req.getInputStream(), StandardCharsets.UTF_8)) {
@@ -57,6 +55,7 @@ public class IpcServlet extends HttpServlet {
 			return;
 		}
 
+		// queue the request
 		try {
 			permits.acquire();
 		} catch (InterruptedException e) {
@@ -64,6 +63,8 @@ public class IpcServlet extends HttpServlet {
 			serve(resp, Responses.serverError(e, rpc));
 			return;
 		}
+
+		// execute the request and serve the response
 		RpcResponse response;
 		try {
 			if (rpc != null) {
@@ -78,8 +79,10 @@ public class IpcServlet extends HttpServlet {
 		serve(resp, response);
 	}
 
-	private void serve(HttpServletResponse resp, RpcResponse r)
-		throws IOException {
+	private void serve(
+		HttpServletResponse resp, RpcResponse r
+	) throws IOException {
+
 		resp.setStatus(200);
 		resp.setHeader("Content-Type", "application/json");
 		resp.setHeader("Access-Control-Allow-Origin", "*");

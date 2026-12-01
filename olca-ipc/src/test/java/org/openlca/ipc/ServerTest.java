@@ -42,7 +42,7 @@ public class ServerTest {
 			.withPort(port)
 			.get();
 		server = new Server(config).withDefaultHandlers();
-		server.start();
+		server.start().orElseThrow();
 		url = "http://localhost:" + port;
 	}
 
