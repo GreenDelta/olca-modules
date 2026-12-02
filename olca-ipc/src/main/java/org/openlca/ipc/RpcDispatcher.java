@@ -3,7 +3,6 @@ package org.openlca.ipc;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.openlca.commons.Strings;
@@ -52,13 +51,9 @@ public class RpcDispatcher {
 					continue;
 				}
 
-				var paramTypes = method.getParameterTypes();
-				if (paramTypes.length != 1
-					|| !Objects.equals(paramTypes[0], RpcRequest.class)) {
-					log.error(error, methodId);
-					continue;
-				}
-				if (!Objects.equals(method.getReturnType(), RpcResponse.class)) {
+				if (method.getParameterCount() != 1
+					|| method.getParameterTypes()[0] != RpcRequest.class
+					|| method.getReturnType() != RpcResponse.class) {
 					log.error(error, methodId);
 					continue;
 				}

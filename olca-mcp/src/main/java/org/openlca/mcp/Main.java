@@ -8,8 +8,12 @@ import org.slf4j.LoggerFactory;
 ///
 /// ```
 /// java -jar mcp-server.jar -db <database> [-data <data folder>]
-///     [-port <port, default 8090>] [-readonly]
+///     [-port <port, default 8090>] [--readonly]
 /// ```
+///
+/// The MCP server is always bound to `127.0.0.1` and only accepts requests
+/// from local clients; the options `-host` and `--allow-browser` of the IPC
+/// server have no effect here.
 ///
 /// The server runs until the process is terminated; the database is closed in
 /// a shutdown hook.
