@@ -178,6 +178,31 @@ public class ServerTest {
 	}
 
 	@Test
+	public void testFreePort() throws Exception {
+		var config = ServerConfig.defaultOf(db)
+			.withDataDir(DataDir.get())
+			.withPort(0)
+			.withHost("127.0.0.1")
+			.get();
+		var s = new Server(config).withDefaultHandlers();
+		s.start().orElseThrow();
+		try {
+			int port = s.getListeningPort();
+			assertTrue(port > 0);
+			// the own origin is checked against the actual port
+			var origin = "http://127.0.0.1:" + port;
+			var req = HttpRequest.newBuilder(URI.create(origin + "/"))
+				.header("Origin", origin)
+				.POST(HttpRequest.BodyPublishers.ofString(VERSION_CALL))
+				.build();
+			var r = http.send(req, HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, r.statusCode());
+		} finally {
+			s.stop();
+		}
+	}
+
+	@Test
 	public void testVersion() throws Exception {
 		var r = post("/", "{\"jsonrpc\":\"2.0\",\"id\":1,"
 			+ "\"method\":\"runtime/version\"}");

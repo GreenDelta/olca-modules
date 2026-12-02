@@ -35,6 +35,7 @@ public class Server {
 	private final RpcDispatcher dispatcher;
 	private final JsonResultService results;
 	private final org.eclipse.jetty.server.Server jetty;
+	private final ServerConnector connector;
 	private final ServletContextHandler context;
 	private final String threadName;
 
@@ -53,7 +54,7 @@ public class Server {
 		jetty = new org.eclipse.jetty.server.Server(threads);
 
 		// without host, the server listens on all network interfaces
-		var connector = new ServerConnector(jetty);
+		connector = new ServerConnector(jetty);
 		connector.setPort(config.port());
 		config.host().ifPresent(connector::setHost);
 		jetty.addConnector(connector);
@@ -114,8 +115,12 @@ public class Server {
 		return results;
 	}
 
+	/// Returns the port on which the server listens. With port `0` in the
+	/// configuration, this is the free port that was selected when the server
+	/// was started.
 	public int getListeningPort() {
-		return config.port();
+		int port = connector.getLocalPort();
+		return port > 0 ? port : config.port();
 	}
 
 	/// Starts the server. Returns an error if the server could not be started,
