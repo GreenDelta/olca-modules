@@ -9,9 +9,14 @@ import java.util.function.BiFunction;
 
 import org.openlca.commons.Strings;
 import org.openlca.core.database.FileStore;
+import org.openlca.core.database.IDatabase;
 import org.openlca.core.model.ModelType;
+import org.openlca.core.model.ProductSystem;
+import org.openlca.core.model.RootEntity;
 import org.openlca.core.model.Source;
 import org.openlca.core.model.Version;
+import org.openlca.core.model.descriptors.RootDescriptor;
+import org.openlca.core.services.DataSync;
 import org.openlca.core.services.JsonDataService;
 import org.openlca.core.services.JsonRef;
 import org.openlca.ipc.Responses;
@@ -23,12 +28,20 @@ import org.openlca.util.Dirs;
 
 import com.google.gson.JsonObject;
 
+/// The data methods of the IPC protocol. Changes are synchronized via the
+/// [DataSync] of the handler context: a data set that cannot be modified at
+/// the moment, e.g. because it is opened in an editor with unsaved changes, is
+/// rejected with error code `409`.
 public class DataHandler {
 
+	private final IDatabase db;
 	private final JsonDataService service;
+	private final DataSync sync;
 
 	public DataHandler(HandlerContext context) {
-		this.service = new JsonDataService(context.db());
+		this.db = context.db();
+		this.service = new JsonDataService(db);
+		this.sync = context.sync();
 	}
 
 	@Rpc("data/get/descriptors")
@@ -81,7 +94,14 @@ public class DataHandler {
 	@Rpc(value = "data/put", writes = true)
 	public RpcResponse put(RpcRequest req) {
 		return withTypedParam(req, (json, type) -> {
-			var resp = service.put(type.getModelClass(), json);
+			var clazz = type.getModelClass();
+			var conflict = conflictOf(descriptorOf(clazz, JsonRef.idOf(json)), req);
+			if (conflict != null)
+				return conflict;
+			var resp = service.put(clazz, json);
+			if (resp.isValue()) {
+				saved(descriptorOf(clazz, JsonRef.idOf(resp.value())));
+			}
 			return Responses.of(resp, req);
 		});
 	}
@@ -104,6 +124,9 @@ public class DataHandler {
 			return Responses.badRequest(
 				"The source does not exist: " + sourceId, req);
 		}
+		var conflict = conflictOf(descriptorOf(Source.class, sourceId), req);
+		if (conflict != null)
+			return conflict;
 
 		// get the file information
 		var fileObj = Json.getObject(obj, "file");
@@ -142,13 +165,23 @@ public class DataHandler {
 		source.externalFile = fileName;
 		Version.incUpdate(source);
 		service.db().update(source);
+		saved(descriptorOf(Source.class, sourceId));
 		return Responses.ok(req);
 	}
 
 	@Rpc(value = "data/delete", writes = true)
 	public RpcResponse delete(RpcRequest req) {
 		return withTypedParam(req, (json, type) -> {
-			var resp = service.delete(type.getModelClass(), JsonRef.idOf(json));
+			var clazz = type.getModelClass();
+			var id = JsonRef.idOf(json);
+			var d = descriptorOf(clazz, id);
+			var conflict = conflictOf(d, req);
+			if (conflict != null)
+				return conflict;
+			var resp = service.delete(clazz, id);
+			if (d != null && resp.isValue()) {
+				sync.deleted(d);
+			}
 			return Responses.of(resp, req);
 		});
 	}
@@ -193,7 +226,32 @@ public class DataHandler {
 		var processId = Json.getRefId(obj, "process");
 		var config = Json.getObject(obj, "config");
 		var resp = service.createProductSystem(processId, config);
+		if (resp.isValue()) {
+			saved(descriptorOf(ProductSystem.class, JsonRef.idOf(resp.value())));
+		}
 		return Responses.of(resp, req);
+	}
+
+	private RootDescriptor descriptorOf(
+		Class<? extends RootEntity> clazz, String id) {
+		return Strings.isNotBlank(id) ? db.getDescriptor(clazz, id) : null;
+	}
+
+	/// Returns an error response if the given data set exists and cannot be
+	/// modified at the moment, otherwise `null`.
+	private RpcResponse conflictOf(RootDescriptor d, RpcRequest req) {
+		if (d == null)
+			return null;
+		var error = sync.checkModifiable(d);
+		return error != null
+			? Responses.error(409, error, req)
+			: null;
+	}
+
+	private void saved(RootDescriptor d) {
+		if (d != null) {
+			sync.saved(d);
+		}
 	}
 
 	private RpcResponse withTypedParam(

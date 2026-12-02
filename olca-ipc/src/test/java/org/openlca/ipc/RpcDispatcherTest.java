@@ -2,6 +2,7 @@ package org.openlca.ipc;
 
 import static org.junit.Assert.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.Test;
@@ -52,6 +53,21 @@ public class RpcDispatcherTest {
 		var error = dispatcher.dispatch(request("test/fail")).error;
 		assertEquals(500, error.code);
 		assertTrue(error.message.contains("something went wrong"));
+	}
+
+	@Test
+	public void testListener() {
+		var dispatcher = new RpcDispatcher(true);
+		dispatcher.register(new Handler());
+		var events = new ArrayList<RpcCallEvent>();
+		dispatcher.addListener(events::add);
+		dispatcher.dispatch(request("test/get"));
+		dispatcher.dispatch(request("test/put"));
+		assertEquals(2, events.size());
+		assertEquals("test/get", events.get(0).method());
+		assertFalse(events.get(0).isError());
+		assertEquals("test/put", events.get(1).method());
+		assertTrue(events.get(1).isError());
 	}
 
 	private RpcRequest request(String method) {

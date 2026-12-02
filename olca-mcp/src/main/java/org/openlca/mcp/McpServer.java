@@ -10,7 +10,7 @@ import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.openlca.commons.Res;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.library.reader.LibReaderRegistry;
-import org.openlca.mcp.tools.DataSync;
+import org.openlca.core.services.DataSync;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

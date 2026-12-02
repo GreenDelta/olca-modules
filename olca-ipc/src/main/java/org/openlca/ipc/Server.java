@@ -9,6 +9,7 @@ import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.handler.GracefulHandler;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.openlca.commons.Res;
+import org.openlca.core.services.DataSync;
 import org.openlca.core.services.JsonResultService;
 import org.openlca.core.services.ServerConfig;
 import org.openlca.ipc.handlers.DataHandler;
@@ -70,8 +71,14 @@ public class Server {
 	}
 
 	public Server withDefaultHandlers() {
+		return withDefaultHandlers(DataSync.NONE);
+	}
+
+	/// Registers the default handlers. Data changes are synchronized with the
+	/// given [DataSync], e.g. with the editors of the openLCA application.
+	public Server withDefaultHandlers(DataSync sync) {
 		log.info("Register default handlers");
-		var context = new HandlerContext(this, config, results);
+		var context = new HandlerContext(this, config, results, sync);
 		register(new DataHandler(context));
 		register(new ResultHandler(context));
 		register(new RuntimeHandler(context));

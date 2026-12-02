@@ -2,9 +2,12 @@ package org.openlca.ipc;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import org.openlca.commons.Strings;
 import org.slf4j.Logger;
@@ -20,6 +23,8 @@ public class RpcDispatcher {
 	private final ConcurrentHashMap<String, Handler> handlers =
 		new ConcurrentHashMap<>();
 	private final boolean readOnly;
+	private final List<Consumer<RpcCallEvent>> listeners =
+		new CopyOnWriteArrayList<>();
 
 	public RpcDispatcher() {
 		this(false);
@@ -68,10 +73,26 @@ public class RpcDispatcher {
 	}
 
 	/// Calls the handler of the given request and returns its response. Never
-	/// returns `null`; errors are returned as error responses.
+	/// returns `null`; errors are returned as error responses. The listeners
+	/// are notified about each call.
 	public RpcResponse dispatch(RpcRequest req) {
 		if (req == null)
 			return Responses.requestError("empty request");
+		long start = System.currentTimeMillis();
+		var resp = call(req);
+		var event = new RpcCallEvent(Instant.ofEpochMilli(start), req.method,
+			resp.error != null, System.currentTimeMillis() - start);
+		for (var listener : listeners) {
+			try {
+				listener.accept(event);
+			} catch (Exception e) {
+				log.error("IPC call listener failed", e);
+			}
+		}
+		return resp;
+	}
+
+	private RpcResponse call(RpcRequest req) {
 		if (Strings.isBlank(req.method))
 			return Responses.unknownMethod(req);
 		var handler = handlers.get(req.method);
@@ -82,6 +103,18 @@ public class RpcDispatcher {
 				+ " is not allowed, the server runs in read-only mode", req);
 		log.trace("Call method {}", req.method);
 		return handler.invoke(req);
+	}
+
+	/// Adds a listener that is notified after each call; it is called in the
+	/// thread of the request, e.g. a server thread.
+	public void addListener(Consumer<RpcCallEvent> listener) {
+		if (listener != null) {
+			listeners.add(listener);
+		}
+	}
+
+	public void removeListener(Consumer<RpcCallEvent> listener) {
+		listeners.remove(listener);
 	}
 
 	/// Returns the names of the methods that can be called, sorted by name. In

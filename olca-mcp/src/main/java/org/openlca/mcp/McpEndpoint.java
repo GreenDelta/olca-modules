@@ -9,9 +9,9 @@ import java.util.function.Consumer;
 
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.library.reader.LibReaderRegistry;
+import org.openlca.core.services.DataSync;
 import org.openlca.mcp.McpRegistry.ToolSpec;
 import org.openlca.mcp.tools.CoreTools;
-import org.openlca.mcp.tools.DataSync;
 import org.openlca.mcp.tools.ResultStore;
 import org.openlca.mcp.tools.ToolArgs;
 import org.openlca.mcp.tools.ToolCall;

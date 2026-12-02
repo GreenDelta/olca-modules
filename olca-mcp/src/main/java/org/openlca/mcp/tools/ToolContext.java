@@ -1,6 +1,7 @@
 package org.openlca.mcp.tools;
 
 import org.openlca.core.database.IDatabase;
+import org.openlca.core.services.DataSync;
 import org.openlca.core.services.JsonDataService;
 
 /// The shared context of the tools: the database, the JSON-LD data service of
