@@ -4,10 +4,12 @@ import static org.junit.Assert.*;
 
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 
 import org.junit.After;
 import org.junit.Before;
@@ -29,27 +31,36 @@ public class ServerTest {
 
 	private final HttpClient http = HttpClient.newHttpClient();
 	private final Gson gson = new Gson();
+	private static final String VERSION_CALL =
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"runtime/version\"}";
+
 	private IDatabase db;
 	private Server server;
+	private int port;
 	private String url;
 	private boolean shutdown;
 
 	@Before
 	public void setup() throws IOException {
-		int port;
+		db = Derby.createInMemory();
+		server = startServer(false);
+	}
+
+	private Server startServer(boolean browserAccess) throws IOException {
 		try (var socket = new ServerSocket(0)) {
 			port = socket.getLocalPort();
 		}
-		db = Derby.createInMemory();
 		var config = ServerConfig.defaultOf(db)
 			.withDataDir(DataDir.get())
 			.withPort(port)
+			.withBrowserAccess(browserAccess)
 			.get();
-		server = new Server(config)
+		var s = new Server(config)
 			.withDefaultHandlers()
 			.withServlet("/files/*", new HelloServlet());
-		server.start().orElseThrow();
+		s.start().orElseThrow();
 		url = "http://localhost:" + port;
+		return s;
 	}
 
 	@After
@@ -65,11 +76,72 @@ public class ServerTest {
 		var r = post("/some/path", "{\"jsonrpc\":\"2.0\",\"id\":1,"
 			+ "\"method\":\"data/get/descriptors\",\"params\":{\"@type\":\"Flow\"}}");
 		assertEquals(200, r.statusCode());
-		assertEquals("*", r.headers()
-			.firstValue("Access-Control-Allow-Origin").orElse(null));
 		var resp = gson.fromJson(r.body(), RpcResponse.class);
 		assertNull(resp.error);
 		assertTrue(resp.result.isJsonArray());
+	}
+
+	@Test
+	public void testNoCorsHeadersByDefault() throws Exception {
+		var r = post("/", VERSION_CALL);
+		assertEquals(200, r.statusCode());
+		assertTrue(r.headers().firstValue("Access-Control-Allow-Origin").isEmpty());
+	}
+
+	@Test
+	public void testOwnOrigin() throws Exception {
+		for (var host : new String[]{"localhost", "127.0.0.1"}) {
+			var r = post("/", VERSION_CALL, "http://" + host + ":" + port);
+			assertEquals(200, r.statusCode());
+			assertNull(gson.fromJson(r.body(), RpcResponse.class).error);
+		}
+	}
+
+	@Test
+	public void testForeignOriginIsRejected() throws Exception {
+		var origins = new String[]{
+			"https://example.com",
+			"http://localhost:" + (port + 1), // other port
+			"https://localhost:" + port, // other scheme
+			"null", // e.g. a local file
+		};
+		for (var origin : origins) {
+			var r = post("/", VERSION_CALL, origin);
+			assertEquals(origin, 403, r.statusCode());
+			assertTrue(r.headers().firstValue("Access-Control-Allow-Origin").isEmpty());
+		}
+		assertEquals(403, preflight("https://example.com").statusCode());
+	}
+
+	@Test
+	public void testBrowserAccess() throws Exception {
+		server.stop();
+		server = startServer(true);
+		var r = post("/", VERSION_CALL, "https://example.com");
+		assertEquals(200, r.statusCode());
+		assertEquals("*", r.headers()
+			.firstValue("Access-Control-Allow-Origin").orElse(null));
+		assertNull(gson.fromJson(r.body(), RpcResponse.class).error);
+
+		var pre = preflight("https://example.com");
+		assertEquals(204, pre.statusCode());
+		assertEquals("*", pre.headers()
+			.firstValue("Access-Control-Allow-Origin").orElse(null));
+		assertTrue(pre.headers()
+			.firstValue("Access-Control-Allow-Methods").orElse("").contains("POST"));
+	}
+
+	/// A web page of a foreign domain that is resolved to `127.0.0.1` (DNS
+	/// rebinding) sends its own host name in the `Host` header.
+	@Test
+	public void testForeignHostIsRejected() throws Exception {
+		assertEquals(200, statusOfRawPost("localhost:" + port));
+		assertEquals(403, statusOfRawPost("attacker.example:" + port));
+
+		// also when browser access is allowed
+		server.stop();
+		server = startServer(true);
+		assertEquals(403, statusOfRawPost("attacker.example:" + port));
 	}
 
 	@Test
@@ -139,11 +211,47 @@ public class ServerTest {
 
 	private HttpResponse<String> post(String path, String body)
 		throws Exception {
+		return post(path, body, null);
+	}
+
+	private HttpResponse<String> post(String path, String body, String origin)
+		throws Exception {
 		var req = HttpRequest.newBuilder(URI.create(url + path))
 			.header("Content-Type", "application/json")
-			.POST(HttpRequest.BodyPublishers.ofString(body))
+			.POST(HttpRequest.BodyPublishers.ofString(body));
+		if (origin != null) {
+			req.header("Origin", origin);
+		}
+		return http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+	}
+
+	private HttpResponse<String> preflight(String origin) throws Exception {
+		var req = HttpRequest.newBuilder(URI.create(url))
+			.header("Origin", origin)
+			.header("Access-Control-Request-Method", "POST")
+			.header("Access-Control-Request-Headers", "content-type")
+			.method("OPTIONS", HttpRequest.BodyPublishers.noBody())
 			.build();
 		return http.send(req, HttpResponse.BodyHandlers.ofString());
+	}
+
+	/// Sends a request over a plain socket, as the HTTP client of Java does
+	/// not allow to set the `Host` header. Returns the HTTP status code.
+	private int statusOfRawPost(String host) throws IOException {
+		try (var socket = new Socket("127.0.0.1", port)) {
+			var request = "POST / HTTP/1.1\r\n"
+				+ "Host: " + host + "\r\n"
+				+ "Content-Type: application/json\r\n"
+				+ "Content-Length: " + VERSION_CALL.length() + "\r\n"
+				+ "Connection: close\r\n\r\n"
+				+ VERSION_CALL;
+			socket.getOutputStream().write(
+				request.getBytes(StandardCharsets.UTF_8));
+			var response = new String(
+				socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			// e.g. `HTTP/1.1 200 OK`
+			return Integer.parseInt(response.split(" ", 3)[1]);
+		}
 	}
 
 	private static class HelloServlet extends HttpServlet {

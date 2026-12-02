@@ -21,10 +21,8 @@ import org.slf4j.LoggerFactory;
 import jakarta.servlet.http.HttpServlet;
 
 /// The standalone IPC server. It serves the JSON-RPC protocol via an embedded
-/// Jetty server on the port of the configuration. By default, the server
-/// listens on all network interfaces (see [#withHost(String)]). Further
-/// servlets can be mounted into the server, e.g. for serving static files
-/// (see [#withServlet(String, HttpServlet)]).
+/// Jetty server with a given configuration (see [ServerConfig]). Further
+/// servlets can be mounted into the server, e.g. for serving static files.
 public class Server {
 
 	/// The version of the openLCA IPC API.
@@ -34,7 +32,6 @@ public class Server {
 	private final ServerConfig config;
 	private final RpcDispatcher dispatcher;
 	private final org.eclipse.jetty.server.Server jetty;
-	private final ServerConnector connector;
 	private final ServletContextHandler context;
 	private final String threadName;
 
@@ -51,13 +48,15 @@ public class Server {
 		threads.setName(threadName);
 		jetty = new org.eclipse.jetty.server.Server(threads);
 
-		connector = new ServerConnector(jetty);
-		connector.setPort(config.port()); // no host: all network interfaces
+		// without host, the server listens on all network interfaces
+		var connector = new ServerConnector(jetty);
+		connector.setPort(config.port());
+		config.host().ifPresent(connector::setHost);
 		jetty.addConnector(connector);
 
 		context = new ServletContextHandler();
 		context.setContextPath("/");
-		var servlet = new IpcServlet(dispatcher, config.threadCount());
+		var servlet = new IpcServlet(dispatcher, config);
 		context.addServlet(new ServletHolder(servlet), "/*");
 
 		// on stop, Jetty first stops accepting new connections and then waits
@@ -76,14 +75,6 @@ public class Server {
 		register(new ResultHandler(context));
 		register(new RuntimeHandler(context));
 		register(new ExportHandler(context));
-		return this;
-	}
-
-	/// Binds the server to the given host only, e.g. `127.0.0.1` so that the
-	/// server is only reachable from the local machine. This must be called
-	/// before the server is started.
-	public Server withHost(String host) {
-		connector.setHost(host);
 		return this;
 	}
 
@@ -156,6 +147,7 @@ public class Server {
 		}
 	}
 
+	/// Starts a standalone server with the options of [ServerConfig].
 	public static void main(String[] args) {
 		var log = LoggerFactory.getLogger(Server.class);
 		try {

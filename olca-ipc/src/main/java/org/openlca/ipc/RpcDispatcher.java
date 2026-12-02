@@ -51,6 +51,7 @@ public class RpcDispatcher {
 					log.error("A handler for '{}' is already registered", methodId);
 					continue;
 				}
+
 				var paramTypes = method.getParameterTypes();
 				if (paramTypes.length != 1
 					|| !Objects.equals(paramTypes[0], RpcRequest.class)) {
@@ -61,6 +62,7 @@ public class RpcDispatcher {
 					log.error(error, methodId);
 					continue;
 				}
+
 				handlers.put(methodId, new Handler(handler, method, rpc.writes()));
 				log.info("Registered method {}", methodId);
 			}

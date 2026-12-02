@@ -32,6 +32,11 @@ import org.slf4j.LoggerFactory;
 ///   `-port <port>`
 ///   The port of the server; defaults to 8080.
 ///
+///   `-host <address>`
+///   Binds the server to the given address only, e.g. `127.0.0.1` so that it
+///   is only reachable from the local machine; by default, the server listens
+///   on all network interfaces.
+///
 ///   `-native <path to native library folder>`
 ///   The path to the folder from which the native libraries should be loaded.
 ///
@@ -44,6 +49,10 @@ import org.slf4j.LoggerFactory;
 ///
 ///   `--readonly <true | false>?`
 ///   If this flag is set, the server will run in readonly mode.
+///
+///   `--allow-browser <true | false>?`
+///   If this flag is set, web pages in a browser can call the server
+///   (cross-origin requests); by default, such requests are rejected.
 ///
 ///   `-static <path to folder with static files>`
 ///   A path to a folder with static files that should be hosted by the server.
@@ -58,7 +67,11 @@ import org.slf4j.LoggerFactory;
 /// @param db          the database that is used by the service.
 /// @param libraries   optional pre-built library reader registry.
 /// @param port        the port of the server.
+/// @param host        an optional address to which the server is bound; if
+///                    empty, the server listens on all network interfaces.
 /// @param isReadonly  indicates if the server runs in read-only mode.
+/// @param allowBrowser indicates if web pages in a browser can call the
+///                    server.
 /// @param threadCount the number of calculation threads.
 /// @param timeout     minutes after which results are disposed.
 /// @param staticDir   an optional folder from which static files are hosted.
@@ -68,7 +81,9 @@ public record ServerConfig(
 	IDatabase db,
 	Optional<LibReaderRegistry> libraries,
 	int port,
+	Optional<String> host,
 	boolean isReadonly,
+	boolean allowBrowser,
 	int threadCount,
 	int timeout,
 	Optional<File> staticDir,
@@ -81,6 +96,7 @@ public record ServerConfig(
 		Objects.requireNonNull(dataDir);
 		Objects.requireNonNull(db);
 		Objects.requireNonNull(libraries);
+		Objects.requireNonNull(host);
 		Objects.requireNonNull(staticDir);
 		Objects.requireNonNull(args);
 	}
@@ -143,12 +159,16 @@ public record ServerConfig(
 				: null;
 
 			boolean readonly = "true".equalsIgnoreCase(args.get("--readonly"));
+			boolean allowBrowser =
+				"true".equalsIgnoreCase(args.get("--allow-browser"));
 			return new ServerConfig(
 				dataDir,
 				db,
 				Optional.ofNullable(libraries),
 				getPort(),
+				Optional.ofNullable(args.get("-host")),
 				readonly,
+				allowBrowser,
 				getThreadCount(),
 				getTimeout(),
 				Optional.ofNullable(staticDir),
@@ -261,7 +281,9 @@ public record ServerConfig(
 
 		private DataDir dataDir;
 		private int port = 8080;
+		private String host;
 		private boolean isReadonly = false;
+		private boolean allowBrowser = false;
 		private File staticDir;
 		private int threadCount = 1;
 		private int timeout = 0;
@@ -282,8 +304,22 @@ public record ServerConfig(
 			return this;
 		}
 
+		/// Binds the server to the given address only, e.g. `127.0.0.1`. By
+		/// default, the server listens on all network interfaces.
+		public Builder withHost(String host) {
+			this.host = host;
+			return this;
+		}
+
 		public Builder withReadOnly(boolean isReadonly) {
 			this.isReadonly = isReadonly;
+			return this;
+		}
+
+		/// Allows or forbids requests from web pages in a browser; by default,
+		/// they are forbidden.
+		public Builder withBrowserAccess(boolean allow) {
+			this.allowBrowser = allow;
 			return this;
 		}
 
@@ -341,7 +377,9 @@ public record ServerConfig(
 				db,
 				Optional.ofNullable(libs),
 				port,
+				Optional.ofNullable(host),
 				isReadonly,
+				allowBrowser,
 				threadCount,
 				timeout,
 				Optional.ofNullable(staticDir),

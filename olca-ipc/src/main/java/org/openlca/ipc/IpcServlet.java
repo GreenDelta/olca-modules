@@ -5,6 +5,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Semaphore;
 
+import org.openlca.core.services.ServerConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,18 +21,19 @@ public class IpcServlet extends HttpServlet {
 
 	private final transient Logger log = LoggerFactory.getLogger(getClass());
 	private final transient RpcDispatcher dispatcher;
+	private final transient ServerConfig config;
 	private final transient Semaphore permits;
 	private final transient Gson gson = new Gson();
 
-	/// Creates a new servlet.
-	///
-	/// @param dispatcher    the dispatcher of the RPC methods
-	/// @param maxConcurrent the maximum number of requests that are processed
-	///                      at the same time; further requests wait until a
-	///                      running request is finished
-	public IpcServlet(RpcDispatcher dispatcher, int maxConcurrent) {
+	public IpcServlet(RpcDispatcher dispatcher, ServerConfig config) {
 		this.dispatcher = dispatcher;
-		this.permits = new Semaphore(Math.max(maxConcurrent, 1), true);
+		this.config = config;
+
+		// TODO: currently it uses the max. thread count from the config to limit
+		// the number of possible parallel requests, but we may need to rethink
+		// this. also, the thread count is used in the internal calculation queue of
+		// the server
+		this.permits = new Semaphore(Math.max(config.threadCount(), 1), true);
 	}
 
 	@Override
@@ -39,8 +41,22 @@ public class IpcServlet extends HttpServlet {
 		HttpServletRequest req, HttpServletResponse resp
 	) throws IOException {
 
+		var error = RequestCheck.errorOf(req, config.allowBrowser());
+		if (error != null) {
+			log.warn("rejected IPC request: {}", error);
+			resp.setStatus(403);
+			write(resp, Responses.error(403, error, null));
+			return;
+		}
+
+		addCorsHeaders(req, resp);
+		if ("OPTIONS".equals(req.getMethod())) {
+			// the preflight request of a browser for a cross-origin request
+			resp.setStatus(204);
+			return;
+		}
 		if (!"POST".equals(req.getMethod())) {
-			serve(resp, Responses.requestError("only HTTP POST is allowed"));
+			write(resp, Responses.requestError("only HTTP POST is allowed"));
 			return;
 		}
 
@@ -50,7 +66,7 @@ public class IpcServlet extends HttpServlet {
 			req.getInputStream(), StandardCharsets.UTF_8)) {
 			rpc = gson.fromJson(reader, RpcRequest.class);
 		} catch (Exception e) {
-			serve(resp, Responses.requestError(
+			write(resp, Responses.requestError(
 				"failed to parse request body: " + e.getMessage()));
 			return;
 		}
@@ -60,7 +76,7 @@ public class IpcServlet extends HttpServlet {
 			permits.acquire();
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			serve(resp, Responses.serverError(e, rpc));
+			write(resp, Responses.serverError(e, rpc));
 			return;
 		}
 
@@ -76,19 +92,26 @@ public class IpcServlet extends HttpServlet {
 		} finally {
 			permits.release();
 		}
-		serve(resp, response);
+		write(resp, response);
 	}
 
-	private void serve(
+	/// Adds the CORS headers for an allowed request of a web page from another
+	/// origin. A browser only passes the response to that page if these
+	/// headers are present.
+	private void addCorsHeaders(
+		HttpServletRequest req, HttpServletResponse resp
+	) {
+		if (!config.allowBrowser() || req.getHeader("Origin") == null)
+			return;
+		resp.setHeader("Access-Control-Allow-Origin", "*");
+		resp.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+		resp.setHeader("Access-Control-Allow-Headers", "Content-Type");
+	}
+
+	private void write(
 		HttpServletResponse resp, RpcResponse r
 	) throws IOException {
-
-		resp.setStatus(200);
 		resp.setHeader("Content-Type", "application/json");
-		resp.setHeader("Access-Control-Allow-Origin", "*");
-		resp.setHeader("Access-Control-Allow-Methods", "POST");
-		resp.setHeader("Access-Control-Allow-Headers",
-			"Content-Type, Allow-Control-Allow-Headers");
 		var json = gson.toJson(r).getBytes(StandardCharsets.UTF_8);
 		resp.setContentLength(json.length);
 		try (var out = resp.getOutputStream()) {
