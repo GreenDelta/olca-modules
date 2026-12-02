@@ -2,10 +2,12 @@ package org.openlca.mcp.tools;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 import org.openlca.commons.Strings;
 import org.openlca.core.matrix.index.TechFlow;
+import org.openlca.core.results.LcaResult;
 import org.openlca.core.results.UpstreamNode;
 import org.openlca.core.results.UpstreamTree;
 import org.openlca.core.services.Response;
@@ -48,59 +50,71 @@ class UpstreamTreeTool implements McpTool {
 		var id = args.string("resultId").orElse(null);
 		if (id == null)
 			return ToolResults.error("a resultId is required");
-		var path = args.string("path").orElse("");
-		int limit = Math.clamp(
-			args.integer("limit", DEFAULT_LIMIT), 1, MAX_LIMIT);
-
-		var r = ctx.results().withResult(id, result -> {
-			var indicator = ResultIndicator.of(args, result);
-			if (indicator.isError())
-				return Response.<JsonObject>error(indicator.error());
-			var tree = indicator.value().upstreamTreeOf(result);
-			var node = select(tree, path);
-			if (node == null)
-				return Response.<JsonObject>error("no node found for path: " + path
-					+ "; use the path of a node returned by this tool");
-
-			var refs = JsonRefs.of(ctx.db()).withLibraryFields(true);
-			double total = tree.root.result();
-			var nodePath = Strings.isBlank(path) ? keyOf(node.provider()) : path;
-
-			var obj = new JsonObject();
-			obj.addProperty("resultId", id);
-			obj.add("indicator", indicator.value().ref(ctx.db(), refs));
-			obj.addProperty("total", total);
-			obj.add("node", encode(node, nodePath, total, refs));
-
-			var childs = new ArrayList<>(tree.childs(node));
-			childs.sort(Comparator.comparingDouble(
-				(UpstreamNode n) -> Math.abs(n.result())).reversed());
-			var array = new JsonArray();
-			double rest = 0;
-			int restCount = 0;
-			for (int i = 0; i < childs.size(); i++) {
-				var child = childs.get(i);
-				if (i >= limit) {
-					rest += child.result();
-					restCount++;
-					continue;
-				}
-				var childPath = nodePath + "/" + keyOf(child.provider());
-				array.add(encode(child, childPath, total, refs));
-			}
-			obj.add("childs", array);
-			if (restCount > 0) {
-				var others = new JsonObject();
-				others.addProperty("count", restCount);
-				others.addProperty("result", rest);
-				ContributionsTool.putShare(others, rest, total);
-				obj.add("others", others);
-			}
-			return Response.of(obj);
-		});
+		var r = ctx.results().withResult(id, result -> nodeOf(id, result, args));
 		return r.isError()
 			? ToolResults.error(r.error())
 			: ToolResults.json(r.value());
+	}
+
+	/// Returns the node with the `path` of the arguments together with its
+	/// largest child nodes.
+	private Response<JsonObject> nodeOf(
+		String id, LcaResult result, ToolArgs args
+	) {
+		var indicator = ResultIndicator.of(args, result);
+		if (indicator.isError())
+			return Response.error(indicator.error());
+		var tree = indicator.value().upstreamTreeOf(result);
+		var path = args.string("path").orElse("");
+		var node = select(tree, path);
+		if (node == null)
+			return Response.error("no node found for path: " + path
+				+ "; use the path of a node returned by this tool");
+
+		var refs = JsonRefs.of(ctx.db()).withLibraryFields(true);
+		double total = tree.root.result();
+		var nodePath = Strings.isBlank(path) ? keyOf(node.provider()) : path;
+		var obj = new JsonObject();
+		obj.addProperty("resultId", id);
+		obj.add("indicator", indicator.value().ref(ctx.db(), refs));
+		obj.addProperty("total", total);
+		obj.add("node", encode(node, nodePath, total, refs));
+
+		int limit = Math.clamp(args.integer("limit", DEFAULT_LIMIT), 1, MAX_LIMIT);
+		putChilds(obj, tree.childs(node), nodePath, total, limit, refs);
+		return Response.of(obj);
+	}
+
+	/// Adds the largest child nodes (up to the given limit) to the given object;
+	/// the other child nodes are summed up as `others`.
+	private static void putChilds(
+		JsonObject obj, List<UpstreamNode> childs, String parentPath,
+		double total, int limit, JsonRefs refs
+	) {
+		var sorted = new ArrayList<>(childs);
+		sorted.sort(Comparator.comparingDouble(
+			(UpstreamNode n) -> Math.abs(n.result())).reversed());
+		var array = new JsonArray();
+		double rest = 0;
+		int restCount = 0;
+		for (int i = 0; i < sorted.size(); i++) {
+			var child = sorted.get(i);
+			if (i >= limit) {
+				rest += child.result();
+				restCount++;
+				continue;
+			}
+			var childPath = parentPath + "/" + keyOf(child.provider());
+			array.add(encode(child, childPath, total, refs));
+		}
+		obj.add("childs", array);
+		if (restCount > 0) {
+			var others = new JsonObject();
+			others.addProperty("count", restCount);
+			others.addProperty("result", rest);
+			ContributionsTool.putShare(others, rest, total);
+			obj.add("others", others);
+		}
 	}
 
 	/// Selects the node with the given path; an empty path selects the root.

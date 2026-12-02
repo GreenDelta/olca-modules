@@ -252,8 +252,10 @@ public final class McpEndpoint implements AutoCloseable {
 			return this;
 		}
 
-		/// If set to `true`, only tools with the annotation `readOnlyHint=true`
-		/// are available.
+		/// If set to `true`, only tools that do not change the database are
+		/// available: tools with the annotation `readOnlyHint=true` and tools
+		/// that were registered with
+		/// [McpRegistry#toolWithoutDataChanges(McpTool)].
 		public Builder withReadOnly(boolean readOnly) {
 			this.readOnly = readOnly;
 			return this;

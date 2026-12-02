@@ -61,7 +61,15 @@ public final class McpRegistry {
 	/// Registers a tool that does not change the database, although it is not
 	/// read-only in the sense of MCP (`readOnlyHint`), e.g. a tool that writes
 	/// files. In contrast to other tools that are not read-only, such a tool is
-	/// also available when the server runs in read-only mode.
+	/// also available when the server runs in read-only mode. The definition
+	/// is read from the resource file `schemas/<tool name>.json` in the package
+	/// of the tool class, like in [#tool(McpTool)].
+	public McpRegistry toolWithoutDataChanges(McpTool tool) {
+		return add(tool, definitionOf(tool), false);
+	}
+
+	/// Like [#toolWithoutDataChanges(McpTool)], but with the given definition
+	/// in the JSON format of the MCP tool definition.
 	public McpRegistry toolWithoutDataChanges(
 		McpTool tool, String jsonDefinition
 	) {

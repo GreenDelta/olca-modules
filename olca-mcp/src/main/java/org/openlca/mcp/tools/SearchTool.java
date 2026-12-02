@@ -46,40 +46,36 @@ class SearchTool implements McpTool {
 
 		var types = type.map(List::of)
 			.orElseGet(() -> List.of(ModelType.values()));
-		var query = args.string("query").orElse("");
-		var terms = Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+"))
-			.filter(Strings::isNotBlank)
-			.toList();
-		var categoryPrefix = args.string("category")
-			.map(s -> s.toLowerCase(Locale.ROOT))
-			.orElse(null);
+		var matches = matchesOf(types, Query.of(args));
 		int limit = Math.clamp(args.integer("limit", DEFAULT_LIMIT), 1, MAX_LIMIT);
 		int offset = Math.max(0, args.integer("offset", 0));
+		return ToolResults.json(pageOf(matches, offset, limit));
+	}
 
+	/// Returns the matching data sets of the given types, sorted by rank.
+	private List<Match> matchesOf(List<ModelType> types, Query query) {
 		var db = ctx.db();
 		var refs = JsonRefs.of(db).withLibraryFields(true);
 		var matches = new ArrayList<Match>();
 		for (var t : types) {
 			for (var d : db.getDescriptors(t.getModelClass())) {
-				int rank = rankOf(d, query, terms);
+				int rank = query.rankOf(d);
 				if (rank < 0)
 					continue;
 				var ref = refs.asRef(d);
-				if (categoryPrefix != null) {
-					var path = Json.getString(ref, "category");
-					if (path == null
-						|| !path.toLowerCase(Locale.ROOT).startsWith(categoryPrefix))
-						continue;
+				if (query.isInCategory(ref)) {
+					matches.add(new Match(rank, d.name != null ? d.name : "", ref));
 				}
-				matches.add(new Match(rank, d.name != null ? d.name : "", ref));
 			}
 		}
-
 		matches.sort(Comparator
 			.comparingInt(Match::rank)
 			.thenComparingInt(m -> m.name().length())
 			.thenComparing(Match::name, String.CASE_INSENSITIVE_ORDER));
+		return matches;
+	}
 
+	private static JsonObject pageOf(List<Match> matches, int offset, int limit) {
 		var items = new JsonArray();
 		for (int i = offset; i < matches.size() && items.size() < limit; i++) {
 			items.add(matches.get(i).ref());
@@ -88,31 +84,61 @@ class SearchTool implements McpTool {
 		result.addProperty("total", matches.size());
 		result.addProperty("offset", offset);
 		result.add("items", items);
-		return ToolResults.json(result);
-	}
-
-	/// Returns the rank of the descriptor for the given query (lower is
-	/// better) or `-1` if it does not match.
-	private static int rankOf(RootDescriptor d, String query, List<String> terms) {
-		if (terms.isEmpty())
-			return 3;
-		if (query.equals(d.refId))
-			return 0;
-		if (d.name == null)
-			return -1;
-		var name = d.name.toLowerCase(Locale.ROOT);
-		for (var term : terms) {
-			if (!name.contains(term))
-				return -1;
-		}
-		var q = query.toLowerCase(Locale.ROOT);
-		if (name.equals(q))
-			return 0;
-		if (name.startsWith(q))
-			return 1;
-		return 2;
+		return result;
 	}
 
 	private record Match(int rank, String name, JsonObject ref) {
+	}
+
+	/// The search query.
+	///
+	/// @param text           the query text, e.g. a name or an ID
+	/// @param terms          the words of the query in lower case
+	/// @param categoryPrefix an optional prefix of the category path in lower
+	///                       case; can be `null`
+	private record Query(String text, List<String> terms, String categoryPrefix) {
+
+		static Query of(ToolArgs args) {
+			var text = args.string("query").orElse("");
+			var terms = Arrays.stream(text.toLowerCase(Locale.ROOT).split("\\s+"))
+				.filter(Strings::isNotBlank)
+				.toList();
+			var categoryPrefix = args.string("category")
+				.map(s -> s.toLowerCase(Locale.ROOT))
+				.orElse(null);
+			return new Query(text, terms, categoryPrefix);
+		}
+
+		/// Returns the rank of the descriptor for this query (lower is better)
+		/// or `-1` if it does not match.
+		int rankOf(RootDescriptor d) {
+			if (terms.isEmpty())
+				return 3;
+			if (text.equals(d.refId))
+				return 0;
+			if (d.name == null)
+				return -1;
+			var name = d.name.toLowerCase(Locale.ROOT);
+			for (var term : terms) {
+				if (!name.contains(term))
+					return -1;
+			}
+			var q = text.toLowerCase(Locale.ROOT);
+			if (name.equals(q))
+				return 0;
+			if (name.startsWith(q))
+				return 1;
+			return 2;
+		}
+
+		/// Returns `true` if no category prefix is given or if the category
+		/// path of the given reference starts with that prefix.
+		boolean isInCategory(JsonObject ref) {
+			if (categoryPrefix == null)
+				return true;
+			var path = Json.getString(ref, "category");
+			return path != null
+				&& path.toLowerCase(Locale.ROOT).startsWith(categoryPrefix);
+		}
 	}
 }

@@ -1,8 +1,11 @@
 package org.openlca.mcp.tools;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.Set;
 
+import org.openlca.core.model.CalculationSetup;
+import org.openlca.core.results.LcaResult;
 import org.openlca.core.services.Response;
 import org.openlca.core.services.ResultState;
 
@@ -55,46 +58,58 @@ class ResultOverviewTool implements McpTool {
 			return ToolResults.error(obj.toString());
 		}
 
+		var r = ready.withResult(result -> {
+			addResults(obj, result, info.setup(), encoder, args);
+			return Response.<JsonObject>empty();
+		});
+		return r.isError()
+			? ToolResults.error(r.error())
+			: ToolResults.json(obj);
+	}
+
+	/// Adds the results that are selected with the `include` argument to the
+	/// given object.
+	private static void addResults(
+		JsonObject obj, LcaResult result, CalculationSetup setup,
+		ResultJson encoder, ToolArgs args
+	) {
 		var include = includesOf(args);
+		if (include.contains("impacts") && result.hasImpacts()) {
+			obj.add("totalImpacts", encoder.impacts(result.getTotalImpacts()));
+		}
+		if (setup.nwSet() != null && result.hasImpacts()) {
+			if (include.contains("normalized")) {
+				obj.add("normalizedImpacts", encoder.nwImpacts(result, setup, false));
+			}
+			if (include.contains("weighted")) {
+				obj.add("weightedImpacts", encoder.nwImpacts(result, setup, true));
+			}
+		}
+		if (include.contains("costs") && result.hasCosts()) {
+			obj.add("totalCosts", encoder.costs(result));
+		}
+		if (include.contains("flows") && result.hasEnviFlows()) {
+			obj.add("totalFlows", flowsOf(result, encoder, args));
+		}
+	}
+
+	/// Returns the inventory flows with the largest amounts, filtered by the
+	/// arguments `flowDirection` and `flowQuery`.
+	private static JsonObject flowsOf(
+		LcaResult result, ResultJson encoder, ToolArgs args
+	) {
 		var direction = args.string("flowDirection").orElse(null);
 		var query = args.string("flowQuery").orElse(null);
 		int limit = Math.clamp(
 			args.integer("flowLimit", DEFAULT_FLOW_LIMIT), 1, MAX_FLOW_LIMIT);
-		var setup = info.setup();
-
-		var r = ready.withResult(result -> {
-			if (include.contains("impacts") && result.hasImpacts()) {
-				obj.add("totalImpacts", encoder.impacts(result.getTotalImpacts()));
-			}
-			if (setup.nwSet() != null && result.hasImpacts()) {
-				if (include.contains("normalized")) {
-					obj.add("normalizedImpacts",
-						encoder.nwImpacts(result, setup, false));
-				}
-				if (include.contains("weighted")) {
-					obj.add("weightedImpacts",
-						encoder.nwImpacts(result, setup, true));
-				}
-			}
-			if (include.contains("costs") && result.hasCosts()) {
-				obj.add("totalCosts", encoder.costs(result));
-			}
-			if (include.contains("flows") && result.hasEnviFlows()) {
-				obj.add("totalFlows",
-					encoder.flows(result, direction, query, limit));
-			}
-			return Response.<JsonObject>empty();
-		});
-		if (r.isError())
-			return ToolResults.error(r.error());
-		return ToolResults.json(obj);
+		return encoder.flows(result, direction, query, limit);
 	}
 
 	private static Set<String> includesOf(ToolArgs args) {
 		var array = args.jsonArray("include").orElse(null);
 		if (array == null || array.isEmpty())
 			return Set.of("impacts", "normalized", "weighted", "costs");
-		var set = new java.util.HashSet<String>();
+		var set = new HashSet<String>();
 		for (var e : array) {
 			if (e.isJsonPrimitive()) {
 				set.add(e.getAsString());

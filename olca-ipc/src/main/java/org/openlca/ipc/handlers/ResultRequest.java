@@ -29,13 +29,9 @@ class ResultRequest {
 
 	static RpcResponse of(RpcRequest req,
 			Function<ResultRequest, Response<? extends JsonElement>> handler) {
-		Effect<JsonObject> paramQ =
-				req == null || req.params == null || !req.params.isJsonObject()
-						? Effect.error(Responses.invalidParams(req))
-						: Effect.ok(req.params.getAsJsonObject());
-		if (paramQ.isError())
-			return paramQ.error();
-		var param = paramQ.value();
+		if (req == null || req.params == null || !req.params.isJsonObject())
+			return Responses.invalidParams("the parameters must be an object", req);
+		var param = req.params.getAsJsonObject();
 		var resultId = Json.getString(param, "@id");
 		if (Strings.isBlank(resultId))
 			return Responses.invalidParams("no result ID @id provided", req);

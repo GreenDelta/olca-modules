@@ -105,6 +105,15 @@ public class McpRegistryTest {
 		assertFalse(reg.tools().getFirst().changesData());
 	}
 
+	@Test
+	public void testToolWithoutDataChangesFromResource() {
+		var reg = registry();
+		reg.toolWithoutDataChanges(new FileTool());
+		var spec = reg.tools().getFirst();
+		assertEquals("write_test_file", spec.definition().name());
+		assertFalse(spec.changesData());
+	}
+
 	@Test(expected = IllegalStateException.class)
 	public void testDuplicateName() {
 		var reg = registry();
@@ -145,6 +154,21 @@ public class McpRegistryTest {
 	@Test(expected = IllegalStateException.class)
 	public void testMissingDefinitionFile() {
 		registry().tool(new EchoTool());
+	}
+
+	/// A tool with its definition in `schemas/write_test_file.json` of the
+	/// test resources.
+	static class FileTool implements McpTool {
+
+		@Override
+		public String name() {
+			return "write_test_file";
+		}
+
+		@Override
+		public CallToolResult call(ToolCall call) {
+			return ToolResults.text("");
+		}
 	}
 
 	static class EchoTool implements McpTool {

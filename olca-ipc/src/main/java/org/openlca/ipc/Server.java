@@ -71,7 +71,7 @@ public class Server {
 
 	public Server withDefaultHandlers() {
 		log.info("Register default handlers");
-		var context = new HandlerContext(this, config, results, new Cache());
+		var context = new HandlerContext(this, config, results);
 		register(new DataHandler(context));
 		register(new ResultHandler(context));
 		register(new RuntimeHandler(context));

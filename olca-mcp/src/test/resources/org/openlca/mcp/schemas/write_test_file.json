@@ -1,0 +1,5 @@
+{
+  "name": "write_test_file",
+  "description": "A test tool that writes a file but does not change the database.",
+  "inputSchema": {"type": "object"}
+}

@@ -5,32 +5,26 @@ import org.openlca.core.services.Response;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 
-/**
- * Utility methods for creating RPC responses.
- */
+/// Utility methods for creating RPC responses. The error codes are either the
+/// codes of the JSON-RPC specification (e.g. `-32601` for an unknown method)
+/// or HTTP status codes (e.g. `404` when something was not found).
 public class Responses {
 
 	private Responses() {
 	}
 
+	/// Returns the string `ok` as result.
 	public static RpcResponse ok(RpcRequest req) {
-		RpcResponse response = new RpcResponse();
-		if (req != null) {
-			response.id = req.id;
-		}
-		response.result = new JsonPrimitive("ok");
-		return response;
+		return ok(new JsonPrimitive("ok"), req);
 	}
 
 	public static RpcResponse ok(String message, RpcRequest req) {
-		String m = message;
-		if (m == null)
-			m = "";
+		var m = message != null ? message : "";
 		return ok(new JsonPrimitive(m), req);
 	}
 
 	public static RpcResponse ok(JsonElement result, RpcRequest req) {
-		RpcResponse response = new RpcResponse();
+		var response = new RpcResponse();
 		if (req != null) {
 			response.id = req.id;
 		}
@@ -38,7 +32,11 @@ public class Responses {
 		return response;
 	}
 
-	public static RpcResponse of(Response<? extends JsonElement> r, RpcRequest req) {
+	/// Converts a response of the openLCA services into an RPC response: an
+	/// empty response is converted into a `404` error.
+	public static RpcResponse of(
+		Response<? extends JsonElement> r, RpcRequest req
+	) {
 		if (r == null)
 			return internalServerError("failed to produced response", req);
 		if (r.isValue())
@@ -58,68 +56,48 @@ public class Responses {
 		return error(404, message, req);
 	}
 
-	public static RpcResponse internalServerError(String message,
-			RpcRequest req) {
+	public static RpcResponse internalServerError(
+		String message, RpcRequest req
+	) {
 		return error(500, message, req);
 	}
 
-	public static RpcResponse notImplemented(String message, RpcRequest req) {
-		return error(501, message, req);
-	}
-
 	public static RpcResponse error(int code, String message, RpcRequest req) {
-		RpcError error = new RpcError();
+		var error = new RpcError();
 		error.code = code;
 		error.message = message;
 		return response(error, req);
 	}
 
+	/// An unexpected error of the server (JSON-RPC code `-32000`).
 	public static RpcResponse serverError(Exception e, RpcRequest req) {
-		RpcError error = new RpcError();
-		error.code = -32000;
-		error.message = "Unhandled server error: " + e.getMessage();
-		return response(error, req);
+		return error(-32000, "Unhandled server error: " + e.getMessage(), req);
 	}
 
+	/// The request is not a valid JSON-RPC request (JSON-RPC code `-32600`);
+	/// as the request could not be read, the response has no ID.
 	public static RpcResponse requestError(String message) {
-		RpcError error = new RpcError();
-		error.code = -32600;
-		error.message = "The JSON sent is not a valid Request object: "
-				+ message;
-		RpcResponse response = new RpcResponse();
-		response.error = error;
-		return response;
+		return error(-32600,
+			"The JSON sent is not a valid Request object: " + message, null);
 	}
 
+	/// The requested method does not exist (JSON-RPC code `-32601`).
 	public static RpcResponse unknownMethod(RpcRequest req) {
-		RpcError error = new RpcError();
-		error.code = -32601;
-		String method = req == null ? "?" : req.method;
-		error.message = "Does not understand: " + method;
-		return response(error, req);
+		var method = req == null ? "?" : req.method;
+		return error(-32601, "Does not understand: " + method, req);
 	}
 
+	/// The parameters of the request are invalid (JSON-RPC code `-32602`).
 	public static RpcResponse invalidParams(String message, RpcRequest req) {
-		RpcError error = new RpcError();
-		error.code = -32602;
-		error.message = "Invalid parameters: " + message;
-		return response(error, req);
-	}
-
-	public static RpcResponse invalidParams(RpcRequest req) {
-		RpcError error = new RpcError();
-		error.code = -32602;
-		error.message = "Invalid parameters: the request has invalid parameters";
-		return response(error, req);
+		return error(-32602, "Invalid parameters: " + message, req);
 	}
 
 	private static RpcResponse response(RpcError error, RpcRequest req) {
-		RpcResponse response = new RpcResponse();
+		var response = new RpcResponse();
 		response.error = error;
 		if (req != null) {
 			response.id = req.id;
 		}
 		return response;
 	}
-
 }
