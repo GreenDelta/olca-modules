@@ -17,6 +17,10 @@ import org.junit.Test;
 import org.openlca.core.DataDir;
 import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
+import org.openlca.core.model.Flow;
+import org.openlca.core.model.FlowProperty;
+import org.openlca.core.model.Process;
+import org.openlca.core.model.UnitGroup;
 import org.openlca.core.services.ServerConfig;
 
 import com.google.gson.Gson;
@@ -182,6 +186,35 @@ public class ServerTest {
 		var obj = resp.result.getAsJsonObject();
 		assertEquals("openLCA IPC", obj.get("name").getAsString());
 		assertEquals(Server.API_VERSION, obj.get("version").getAsString());
+	}
+
+	@Test
+	public void testStopDisposesResults() throws Exception {
+		var units = UnitGroup.of("Mass units", "kg");
+		var mass = FlowProperty.of("Mass", units);
+		var co2 = Flow.elementary("CO2", mass);
+		var steel = Flow.product("Steel", mass);
+		var process = Process.of("Steel production", steel);
+		process.output(co2, 2);
+		db.insert(units, mass, co2, steel, process);
+
+		var r = post("/", "{\"jsonrpc\":\"2.0\",\"id\":1,"
+			+ "\"method\":\"result/calculate\",\"params\":{\"target\":"
+			+ "{\"@type\":\"Process\",\"@id\":\"" + process.refId + "\"}}}");
+		var id = gson.fromJson(r.body(), RpcResponse.class)
+			.result.getAsJsonObject().get("@id").getAsString();
+		for (int i = 0; i < 100; i++) {
+			var state = server.results().getState(id).value();
+			if (state.has("isReady") && state.get("isReady").getAsBoolean())
+				break;
+			Thread.sleep(50);
+		}
+		assertTrue(server.results().getState(id).value()
+			.get("isReady").getAsBoolean());
+
+		server.stop();
+		var state = server.results().getState(id).value();
+		assertEquals("does not exist", state.get("error").getAsString());
 	}
 
 	@Test

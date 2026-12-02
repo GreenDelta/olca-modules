@@ -1,5 +1,6 @@
 package org.openlca.ipc;
 
+import java.time.Duration;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
@@ -31,6 +32,7 @@ public class Server {
 	private final Logger log = LoggerFactory.getLogger(getClass());
 	private final ServerConfig config;
 	private final RpcDispatcher dispatcher;
+	private final JsonResultService results;
 	private final org.eclipse.jetty.server.Server jetty;
 	private final ServletContextHandler context;
 	private final String threadName;
@@ -38,6 +40,7 @@ public class Server {
 	public Server(ServerConfig config) {
 		this.config = config;
 		this.dispatcher = new RpcDispatcher(config.isReadonly());
+		this.results = JsonResultService.of(config);
 		this.threadName = "olca-ipc-" + config.port();
 
 		// We create the thread pool of the server to give its threads a known name
@@ -68,9 +71,7 @@ public class Server {
 
 	public Server withDefaultHandlers() {
 		log.info("Register default handlers");
-		var cache = new Cache();
-		var results = JsonResultService.of(config);
-		var context = new HandlerContext(this, config, results, cache);
+		var context = new HandlerContext(this, config, results, new Cache());
 		register(new DataHandler(context));
 		register(new ResultHandler(context));
 		register(new RuntimeHandler(context));
@@ -100,6 +101,12 @@ public class Server {
 		return dispatcher;
 	}
 
+	/// Returns the calculation results of this server. They are disposed when
+	/// the server is stopped.
+	public JsonResultService results() {
+		return results;
+	}
+
 	public int getListeningPort() {
 		return config.port();
 	}
@@ -117,20 +124,30 @@ public class Server {
 		}
 	}
 
-	/// Stops the server and disposes the configuration. It does not close the
-	/// database. Errors are logged but not thrown, as a caller cannot handle
-	/// them anyway.
+	/// Stops the server, disposes all calculation results, and disposes the
+	/// configuration. It does not close the database. Errors are logged but not
+	/// thrown, as a caller cannot handle them anyway.
 	public void stop() {
 		boolean isServerThread = Thread.currentThread()
 			.getName()
 			.startsWith(threadName + "-");
 		if (isServerThread) {
 			// the server is stopped from a request (`runtime/shutdown`); we need to
-			// stop Jetty in a separate thread, as it waits for the running requests,
-			// including this one, to finish
-			new Thread(this::stopJetty, threadName + "-stop").start();
+			// stop it in a separate thread, as Jetty waits for the running
+			// requests, including this one, to finish
+			new Thread(this::shutdown, threadName + "-stop").start();
 		} else {
-			stopJetty();
+			shutdown();
+		}
+	}
+
+	/// Stops the server in this order: first Jetty, so that no new requests
+	/// arrive, then the calculations, and finally the configuration, as its
+	/// library readers can be used by running calculations until then.
+	private void shutdown() {
+		stopJetty();
+		if (!results.close(Duration.ofSeconds(10))) {
+			log.warn("a calculation is still running after stopping the server");
 		}
 		config.dispose();
 	}

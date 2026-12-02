@@ -21,6 +21,7 @@ import static org.openlca.core.services.Util.impactCategoryOf;
 import static org.openlca.core.services.Util.join;
 import static org.openlca.core.services.Util.techFlowOf;
 
+import java.time.Duration;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -57,6 +58,11 @@ public class JsonResultService {
 
 	public static JsonResultService of(ServerConfig config) {
 		return new JsonResultService(config);
+	}
+
+	/// Disposes all results and stops the calculation threads.
+	public boolean close(Duration maxWait) {
+		return queue.close(maxWait);
 	}
 
 	public Response<JsonObject> calculate(JsonObject setup) {

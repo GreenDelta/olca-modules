@@ -1,13 +1,16 @@
 package org.openlca.core.services;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -84,7 +87,7 @@ public class CalculationQueueTest {
 					throw new AssertionError("unexpected state: " + state);
 				finished.add(id);
 				var value = ready.withResult(
-						r -> Response.of(r.getTotalFlows().get(0).value()));
+						r -> Response.of(r.getTotalFlows().getFirst().value()));
 				assertEquals(2, value.value(), 1e-10);
 			}
 
@@ -127,7 +130,7 @@ public class CalculationQueueTest {
 							var provider = result.provider();
 							provider.solutionOfOne(0);
 							provider.totalFlowsOfOne(0);
-							double v = result.getTotalFlows().get(0).value();
+							double v = result.getTotalFlows().getFirst().value();
 							if (disposed.get()) {
 								accessAfterDispose.incrementAndGet();
 							}
@@ -192,11 +195,36 @@ public class CalculationQueueTest {
 		assertTrue(old.isError());
 		assertEquals("the result was disposed", old.error());
 		var next = second.withResult(
-				r -> Response.of(r.getTotalFlows().get(0).value()));
+				r -> Response.of(r.getTotalFlows().getFirst().value()));
 		assertEquals(2, next.value(), 1e-10);
 
 		queue.dispose(id);
 		queue.shutdown();
+	}
+
+	@Test
+	public void testClose() throws Exception {
+		var queue = new CalculationQueue(db, 1);
+		var setup = CalculationSetup.of(process);
+		var first = queue.schedule(setup).id();
+		var ids = new ArrayList<String>();
+		for (int i = 0; i < 20; i++) {
+			ids.add(queue.schedule(setup).id());
+		}
+		var ready = awaitReady(queue, first);
+
+		// all results and scheduled calculations are disposed
+		assertTrue(queue.close(Duration.ofSeconds(10)));
+		assertTrue(queue.get(first) instanceof Empty);
+		for (var id : ids) {
+			assertTrue(queue.get(id) instanceof Empty);
+		}
+		var r = ready.withResult(_ -> Response.of(1));
+		assertEquals("the result was disposed", r.error());
+
+		// no new calculations can be scheduled
+		assertThrows(RejectedExecutionException.class,
+				() -> queue.schedule(setup));
 	}
 
 	private Ready awaitReady(CalculationQueue queue, String id)

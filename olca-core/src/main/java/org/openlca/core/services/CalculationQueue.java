@@ -1,5 +1,7 @@
 package org.openlca.core.services;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutorService;
@@ -15,7 +17,6 @@ import org.openlca.core.services.ResultState.Job.Calculation;
 import org.openlca.core.services.ResultState.Job.Simulation;
 import org.openlca.core.services.ResultState.Ready;
 import org.openlca.core.services.ResultState.Scheduled;
-import org.slf4j.LoggerFactory;
 
 public class CalculationQueue {
 
@@ -69,6 +70,24 @@ public class CalculationQueue {
 		}
 		threads.shutdown();
 		return threads;
+	}
+
+	/// Disposes all calculations and results and stops the calculation threads;
+	/// the queue cannot be used anymore after this. A running calculation cannot
+	/// be interrupted: this method waits up to the given time for it, so that the
+	/// caller can then safely dispose resources like library readers. Returns
+	/// `false` if a calculation is still running after that time.
+	public boolean close(Duration maxWait) {
+		shutdown();
+		for (var id : List.copyOf(states.keySet())) {
+			dispose(id);
+		}
+		try {
+			return threads.awaitTermination(maxWait.toMillis(), TimeUnit.MILLISECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
 	}
 
 	/// Get the state of the calculation with the given ID.
@@ -197,8 +216,11 @@ public class CalculationQueue {
 
 		}
 
+		/// Stops the cleaner; it is interrupted, so that it does not sleep
+		/// until its next run.
 		void halt() {
 			this.stopped.set(true);
+			interrupt();
 		}
 
 		@Override
@@ -207,9 +229,8 @@ public class CalculationQueue {
 				try {
 					Thread.sleep(timeout / 2);
 				} catch (InterruptedException e) {
-					var log = LoggerFactory.getLogger(getClass());
-					log.error("failed to wait in calculation queue");
-					stopped.set(true);
+					// the cleaner was stopped
+					return;
 				}
 
 				long limit = System.currentTimeMillis() - timeout;
