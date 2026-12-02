@@ -78,7 +78,7 @@ public class DataHandler {
 		});
 	}
 
-	@Rpc("data/put")
+	@Rpc(value = "data/put", writes = true)
 	public RpcResponse put(RpcRequest req) {
 		return withTypedParam(req, (json, type) -> {
 			var resp = service.put(type.getModelClass(), json);
@@ -86,7 +86,7 @@ public class DataHandler {
 		});
 	}
 
-	@Rpc("data/put/source-file")
+	@Rpc(value = "data/put/source-file", writes = true)
 	public RpcResponse putSourceFile(RpcRequest req) {
 		var r = req.requireJsonObject();
 		if (r.isError())
@@ -145,7 +145,7 @@ public class DataHandler {
 		return Responses.ok(req);
 	}
 
-	@Rpc("data/delete")
+	@Rpc(value = "data/delete", writes = true)
 	public RpcResponse delete(RpcRequest req) {
 		return withTypedParam(req, (json, type) -> {
 			var resp = service.delete(type.getModelClass(), JsonRef.idOf(json));
@@ -185,7 +185,7 @@ public class DataHandler {
 		});
 	}
 
-	@Rpc("data/create/system")
+	@Rpc(value = "data/create/system", writes = true)
 	public RpcResponse createProductSystem(RpcRequest req) {
 		if (req.params == null || !req.params.isJsonObject())
 			return Responses.invalidParams("no parameters given", req);

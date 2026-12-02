@@ -103,7 +103,7 @@ public final class McpEndpoint implements AutoCloseable {
 			ext.contribute(registry);
 		}
 		var specs = registry.tools().stream()
-			.filter(spec -> !b.readOnly || isReadOnly(spec))
+			.filter(spec -> !b.readOnly || !spec.changesData())
 			.toList();
 		this.tools = specs.stream().map(ToolSpec::definition).toList();
 
@@ -141,12 +141,6 @@ public final class McpEndpoint implements AutoCloseable {
 
 	public static Builder of(IDatabase db) {
 		return new Builder(db);
-	}
-
-	private static boolean isReadOnly(ToolSpec spec) {
-		var annotations = spec.definition().annotations();
-		return annotations != null
-			&& Boolean.TRUE.equals(annotations.readOnlyHint());
 	}
 
 	private SyncToolSpecification specOf(ToolSpec spec) {

@@ -18,8 +18,13 @@ import org.openlca.ipc.handlers.RuntimeHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import jakarta.servlet.http.HttpServlet;
+
 /// The standalone IPC server. It serves the JSON-RPC protocol via an embedded
-/// Jetty server on the port of the configuration, on all network interfaces.
+/// Jetty server on the port of the configuration. By default, the server
+/// listens on all network interfaces (see [#withHost(String)]). Further
+/// servlets can be mounted into the server, e.g. for serving static files
+/// (see [#withServlet(String, HttpServlet)]).
 public class Server {
 
 	/// The version of the openLCA IPC API.
@@ -27,12 +32,15 @@ public class Server {
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 	private final ServerConfig config;
-	private final RpcDispatcher dispatcher = new RpcDispatcher();
+	private final RpcDispatcher dispatcher;
 	private final org.eclipse.jetty.server.Server jetty;
+	private final ServerConnector connector;
+	private final ServletContextHandler context;
 	private final String threadName;
 
 	public Server(ServerConfig config) {
 		this.config = config;
+		this.dispatcher = new RpcDispatcher(config.isReadonly());
 		this.threadName = "olca-ipc-" + config.port();
 
 		// We create the thread pool of the server to give its threads a known name
@@ -43,11 +51,11 @@ public class Server {
 		threads.setName(threadName);
 		jetty = new org.eclipse.jetty.server.Server(threads);
 
-		var connector = new ServerConnector(jetty);
+		connector = new ServerConnector(jetty);
 		connector.setPort(config.port()); // no host: all network interfaces
 		jetty.addConnector(connector);
 
-		var context = new ServletContextHandler();
+		context = new ServletContextHandler();
 		context.setContextPath("/");
 		var servlet = new IpcServlet(dispatcher, config.threadCount());
 		context.addServlet(new ServletHolder(servlet), "/*");
@@ -68,6 +76,25 @@ public class Server {
 		register(new ResultHandler(context));
 		register(new RuntimeHandler(context));
 		register(new ExportHandler(context));
+		return this;
+	}
+
+	/// Binds the server to the given host only, e.g. `127.0.0.1` so that the
+	/// server is only reachable from the local machine. This must be called
+	/// before the server is started.
+	public Server withHost(String host) {
+		connector.setHost(host);
+		return this;
+	}
+
+	/// Mounts the given servlet under the given path specification, e.g.
+	/// `/files/*`. Requests that match this path are handled by that servlet
+	/// instead of the JSON-RPC servlet, which is mounted under `/*`. This must
+	/// be called before the server is started.
+	public Server withServlet(String pathSpec, HttpServlet servlet) {
+		var holder = new ServletHolder(servlet);
+		holder.setAsyncSupported(true); // e.g. required by MCP servlets
+		context.addServlet(holder, pathSpec);
 		return this;
 	}
 

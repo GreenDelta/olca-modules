@@ -22,7 +22,12 @@ import io.modelcontextprotocol.spec.McpSchema;
 public final class McpRegistry {
 
 	/// A tool together with its definition.
-	public record ToolSpec(McpSchema.Tool definition, McpTool tool) {
+	///
+	/// @param changesData `true` if the tool can change the database; such
+	///                    tools are not available when the server runs in
+	///                    read-only mode
+	public record ToolSpec(
+		McpSchema.Tool definition, McpTool tool, boolean changesData) {
 	}
 
 	private final ToolContext context;
@@ -50,17 +55,30 @@ public final class McpRegistry {
 	/// Registers a tool with the given definition in the JSON format of the MCP
 	/// tool definition (name, title, description, inputSchema, annotations).
 	public McpRegistry tool(McpTool tool, String jsonDefinition) {
-		try {
-			var def = json.readValue(jsonDefinition, McpSchema.Tool.class);
-			return tool(tool, def);
-		} catch (IOException e) {
-			throw new UncheckedIOException(
-				"invalid definition of MCP tool '" + tool.name() + "'", e);
-		}
+		return tool(tool, parse(tool, jsonDefinition));
+	}
+
+	/// Registers a tool that does not change the database, although it is not
+	/// read-only in the sense of MCP (`readOnlyHint`), e.g. a tool that writes
+	/// files. In contrast to other tools that are not read-only, such a tool is
+	/// also available when the server runs in read-only mode.
+	public McpRegistry toolWithoutDataChanges(
+		McpTool tool, String jsonDefinition
+	) {
+		return add(tool, parse(tool, jsonDefinition), false);
 	}
 
 	/// Registers a tool with the given definition.
 	public McpRegistry tool(McpTool tool, McpSchema.Tool definition) {
+		var annotations = definition != null ? definition.annotations() : null;
+		boolean readOnly = annotations != null
+			&& Boolean.TRUE.equals(annotations.readOnlyHint());
+		return add(tool, definition, !readOnly);
+	}
+
+	private McpRegistry add(
+		McpTool tool, McpSchema.Tool definition, boolean changesData
+	) {
 		if (tool == null || definition == null)
 			throw new IllegalArgumentException("tool and definition are required");
 		var name = tool.name();
@@ -74,8 +92,17 @@ public final class McpRegistry {
 			throw new IllegalStateException(
 				"an MCP tool '" + name + "' is already registered");
 		checkTypeEnum(definition);
-		tools.put(name, new ToolSpec(definition, tool));
+		tools.put(name, new ToolSpec(definition, tool, changesData));
 		return this;
+	}
+
+	private McpSchema.Tool parse(McpTool tool, String jsonDefinition) {
+		try {
+			return json.readValue(jsonDefinition, McpSchema.Tool.class);
+		} catch (IOException e) {
+			throw new UncheckedIOException(
+				"invalid definition of MCP tool '" + tool.name() + "'", e);
+		}
 	}
 
 	/// Adds a section to the instructions that are sent to the agent when it

@@ -19,6 +19,10 @@ import org.openlca.core.services.ServerConfig;
 
 import com.google.gson.Gson;
 
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /// Tests the HTTP behavior of the IPC server with its own server instance, as
 /// the shutdown test stops the server.
 public class ServerTest {
@@ -41,7 +45,9 @@ public class ServerTest {
 			.withDataDir(DataDir.get())
 			.withPort(port)
 			.get();
-		server = new Server(config).withDefaultHandlers();
+		server = new Server(config)
+			.withDefaultHandlers()
+			.withServlet("/files/*", new HelloServlet());
 		server.start().orElseThrow();
 		url = "http://localhost:" + port;
 	}
@@ -72,6 +78,15 @@ public class ServerTest {
 			HttpResponse.BodyHandlers.ofString());
 		assertEquals(200, r.statusCode());
 		assertEquals(-32600, errorCode(r.body()));
+	}
+
+	@Test
+	public void testMountedServlet() throws Exception {
+		var r = http.send(
+			HttpRequest.newBuilder(URI.create(url + "/files/a.txt")).GET().build(),
+			HttpResponse.BodyHandlers.ofString());
+		assertEquals(200, r.statusCode());
+		assertEquals("hello /a.txt", r.body());
 	}
 
 	@Test
@@ -129,6 +144,14 @@ public class ServerTest {
 			.POST(HttpRequest.BodyPublishers.ofString(body))
 			.build();
 		return http.send(req, HttpResponse.BodyHandlers.ofString());
+	}
+
+	private static class HelloServlet extends HttpServlet {
+		@Override
+		protected void doGet(HttpServletRequest req, HttpServletResponse resp)
+			throws IOException {
+			resp.getWriter().write("hello " + req.getPathInfo());
+		}
 	}
 
 	private int errorCode(String body) {

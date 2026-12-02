@@ -1,6 +1,8 @@
 package org.openlca.ipc;
 
 import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -17,6 +19,17 @@ public class RpcDispatcher {
 	private final Logger log = LoggerFactory.getLogger(getClass());
 	private final ConcurrentHashMap<String, Handler> handlers =
 		new ConcurrentHashMap<>();
+	private final boolean readOnly;
+
+	public RpcDispatcher() {
+		this(false);
+	}
+
+	/// Creates a new dispatcher. In read-only mode, methods that change
+	/// something (see [Rpc#writes()]) are rejected.
+	public RpcDispatcher(boolean readOnly) {
+		this.readOnly = readOnly;
+	}
 
 	/// Registers the `@Rpc` annotated methods of the given handler as request
 	/// handlers. A method must take an [RpcRequest] as its only parameter and
@@ -32,7 +45,8 @@ public class RpcDispatcher {
 			for (var method : handler.getClass().getMethods()) {
 				if (!method.isAnnotationPresent(Rpc.class))
 					continue;
-				var methodId = method.getAnnotation(Rpc.class).value();
+				var rpc = method.getAnnotation(Rpc.class);
+				var methodId = rpc.value();
 				if (handlers.containsKey(methodId)) {
 					log.error("A handler for '{}' is already registered", methodId);
 					continue;
@@ -47,7 +61,7 @@ public class RpcDispatcher {
 					log.error(error, methodId);
 					continue;
 				}
-				handlers.put(methodId, new Handler(handler, method));
+				handlers.put(methodId, new Handler(handler, method, rpc.writes()));
 				log.info("Registered method {}", methodId);
 			}
 		} catch (Exception e) {
@@ -65,11 +79,24 @@ public class RpcDispatcher {
 		var handler = handlers.get(req.method);
 		if (handler == null)
 			return Responses.unknownMethod(req);
+		if (readOnly && handler.writes())
+			return Responses.error(403, "the method " + req.method
+				+ " is not allowed, the server runs in read-only mode", req);
 		log.trace("Call method {}", req.method);
 		return handler.invoke(req);
 	}
 
-	private record Handler(Object instance, Method method) {
+	/// Returns the names of the methods that can be called, sorted by name. In
+	/// read-only mode, methods that change something are not included.
+	public List<String> methods() {
+		return handlers.entrySet().stream()
+			.filter(e -> !readOnly || !e.getValue().writes())
+			.map(Map.Entry::getKey)
+			.sorted()
+			.toList();
+	}
+
+	private record Handler(Object instance, Method method, boolean writes) {
 
 		RpcResponse invoke(RpcRequest req) {
 			try {

@@ -94,6 +94,15 @@ public class McpRegistryTest {
 		List<ToolSpec> tools = reg.tools();
 		assertEquals(1, tools.size());
 		assertEquals("echo", tools.getFirst().definition().name());
+		assertTrue(tools.getFirst().changesData());
+	}
+
+	@Test
+	public void testToolWithoutDataChanges() {
+		var reg = registry();
+		reg.toolWithoutDataChanges(new EchoTool(),
+			"{\"name\": \"echo\", \"inputSchema\": {\"type\": \"object\"}}");
+		assertFalse(reg.tools().getFirst().changesData());
 	}
 
 	@Test(expected = IllegalStateException.class)

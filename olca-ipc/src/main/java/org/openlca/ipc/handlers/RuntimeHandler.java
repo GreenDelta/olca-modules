@@ -28,7 +28,7 @@ public class RuntimeHandler {
 		return Responses.ok(obj, req);
 	}
 
-	@Rpc("runtime/shutdown")
+	@Rpc(value = "runtime/shutdown", writes = true)
 	public RpcResponse shutdown(RpcRequest req) {
 		Logger log = LoggerFactory.getLogger(getClass());
 		log.info("Shutdown server and close database");

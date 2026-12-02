@@ -28,7 +28,7 @@ public class ExportHandler {
 		this.context = context;
 	}
 
-	@Rpc("export/json-ld")
+	@Rpc(value = "export/json-ld", writes = true)
 	public RpcResponse jsonLd(RpcRequest req) {
 		if (req == null || req.params == null || !req.params.isJsonObject())
 			return Responses.badRequest("No @id given", req);
@@ -66,7 +66,7 @@ public class ExportHandler {
 			for (ModelType t : ModelType.values()) {
 				var clazz = t.getModelClass();
 				if (clazz != null && clazz.getSimpleName().equals(type)) {
-					var ids = map.computeIfAbsent(t, k -> new HashSet<>());
+					var ids = map.computeIfAbsent(t, _ -> new HashSet<>());
 					ids.add(id);
 				}
 			}
