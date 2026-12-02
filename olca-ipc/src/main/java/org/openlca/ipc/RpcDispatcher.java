@@ -1,5 +1,6 @@
 package org.openlca.ipc;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
@@ -102,10 +103,20 @@ public class RpcDispatcher {
 					return Responses.error(500, result
 						+ " is not an RpcResponse", req);
 				return r;
+			} catch (InvocationTargetException e) {
+				// the method itself failed; the wrapper has no message
+				var cause = e.getCause() != null ? e.getCause() : e;
+				return failed(cause, req);
 			} catch (Exception e) {
-				return Responses.error(500, "Failed to call method "
-					+ method + ": " + e.getMessage(), req);
+				return failed(e, req);
 			}
+		}
+
+		private RpcResponse failed(Throwable e, RpcRequest req) {
+			LoggerFactory.getLogger(RpcDispatcher.class)
+				.error("failed to call method {}", req.method, e);
+			return Responses.error(500, "Failed to call method "
+				+ req.method + ": " + e, req);
 		}
 	}
 }

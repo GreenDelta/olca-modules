@@ -1,7 +1,7 @@
 package org.openlca.ipc.handlers;
 
 import java.io.File;
-import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -31,7 +31,7 @@ public class ExportHandler {
 	@Rpc(value = "export/json-ld", writes = true)
 	public RpcResponse jsonLd(RpcRequest req) {
 		if (req == null || req.params == null || !req.params.isJsonObject())
-			return Responses.badRequest("No @id given", req);
+			return Responses.badRequest("the parameters must be an object", req);
 		var obj = req.params.getAsJsonObject();
 		var path = Json.getString(obj, "path");
 		if (path == null)
@@ -39,21 +39,30 @@ public class ExportHandler {
 		var models = getModels(obj);
 		if (models.isEmpty())
 			return Responses.badRequest("No `models` given", req);
-		try {
-			var store = ZipStore.open(new File(path));
-			store.putLibraryLinks(LibraryLink.of(
-					context.db().getLibraries()));
+
+		var missing = new ArrayList<String>();
+		try (var store = ZipStore.open(new File(path))) {
+			store.putLibraryLinks(LibraryLink.of(context.db().getLibraries()));
 			var export = new JsonExport(context.db(), store);
 			for (var type : models.keySet()) {
+				var dao = Daos.root(context.db(), type);
 				for (var refId : models.get(type)) {
-					export.write(Daos.root(context.db(), type).getForRefId(refId));
+					var entity = dao.getForRefId(refId);
+					if (entity == null) {
+						missing.add(refId);
+					} else {
+						export.write(entity);
+					}
 				}
 			}
-			store.close();
-			return Responses.ok("Exported to " + path, req);
-		} catch (IOException e) {
+		} catch (Exception e) {
 			return Responses.serverError(e, req);
 		}
+		var message = "Exported to " + path;
+		return missing.isEmpty()
+			? Responses.ok(message, req)
+			: Responses.ok(message + "; models not found: "
+				+ String.join(", ", missing), req);
 	}
 
 	private Map<ModelType, Set<String>> getModels(JsonObject obj) {

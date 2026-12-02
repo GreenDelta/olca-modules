@@ -19,13 +19,19 @@ public class RpcDispatcherTest {
 		public RpcResponse put(RpcRequest req) {
 			return Responses.ok(req);
 		}
+
+		@Rpc("test/fail")
+		public RpcResponse fail(RpcRequest req) {
+			throw new IllegalStateException("something went wrong");
+		}
 	}
 
 	@Test
 	public void testReadWrite() {
 		var dispatcher = new RpcDispatcher();
 		dispatcher.register(new Handler());
-		assertEquals(List.of("test/get", "test/put"), dispatcher.methods());
+		assertEquals(
+			List.of("test/fail", "test/get", "test/put"), dispatcher.methods());
 		assertNull(dispatcher.dispatch(request("test/get")).error);
 		assertNull(dispatcher.dispatch(request("test/put")).error);
 	}
@@ -34,9 +40,18 @@ public class RpcDispatcherTest {
 	public void testReadOnly() {
 		var dispatcher = new RpcDispatcher(true);
 		dispatcher.register(new Handler());
-		assertEquals(List.of("test/get"), dispatcher.methods());
+		assertEquals(List.of("test/fail", "test/get"), dispatcher.methods());
 		assertNull(dispatcher.dispatch(request("test/get")).error);
 		assertEquals(403, dispatcher.dispatch(request("test/put")).error.code);
+	}
+
+	@Test
+	public void testErrorMessageOfFailedMethod() {
+		var dispatcher = new RpcDispatcher();
+		dispatcher.register(new Handler());
+		var error = dispatcher.dispatch(request("test/fail")).error;
+		assertEquals(500, error.code);
+		assertTrue(error.message.contains("something went wrong"));
 	}
 
 	private RpcRequest request(String method) {
