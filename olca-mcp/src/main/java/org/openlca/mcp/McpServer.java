@@ -63,7 +63,13 @@ public final class McpServer {
 	}
 
 	public static Builder of(IDatabase db) {
-		return new Builder(db);
+		return new Builder(McpEndpoint.of(db));
+	}
+
+	/// Creates a server for an endpoint that is already configured, e.g. when
+	/// the same endpoint configuration is also used in another server.
+	public static Builder of(McpEndpoint.Builder endpoint) {
+		return new Builder(endpoint);
 	}
 
 	/// Stops the server and closes all sessions. It does not close the
@@ -113,8 +119,8 @@ public final class McpServer {
 		private final McpEndpoint.Builder endpoint;
 		private int port = DEFAULT_PORT;
 
-		private Builder(IDatabase db) {
-			this.endpoint = McpEndpoint.of(db);
+		private Builder(McpEndpoint.Builder endpoint) {
+			this.endpoint = endpoint;
 		}
 
 		public Builder withPort(int port) {
