@@ -8,11 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Test;
-import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
 
 import com.google.gson.JsonObject;
@@ -29,22 +26,11 @@ import tools.jackson.databind.json.JsonMapper;
 /// Tests the calculation tools via the MCP client of the SDK.
 public class CalculationToolsTest {
 
-	private static IDatabase db;
-	private static TestModel model;
+	private static final IDatabase db = Tests.getDb();
+	private static final TestModel model = Tests.getModel();
 
 	private McpServer server;
 	private McpSyncClient client;
-
-	@BeforeClass
-	public static void setupDb() {
-		db = Derby.createInMemory();
-		model = TestModel.create(db);
-	}
-
-	@AfterClass
-	public static void closeDb() throws Exception {
-		db.close();
-	}
 
 	@Before
 	public void setup() throws Exception {

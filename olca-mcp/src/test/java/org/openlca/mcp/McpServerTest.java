@@ -14,14 +14,10 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
-import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.openlca.commons.Res;
-import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
-import org.openlca.core.model.Flow;
-import org.openlca.core.model.FlowType;
 import org.openlca.mcp.tools.McpTool;
 import org.openlca.mcp.tools.ToolCall;
 import org.openlca.mcp.tools.ToolResults;
@@ -38,17 +34,11 @@ import tools.jackson.databind.json.JsonMapper;
 /// Tests the server with the MCP client of the SDK over HTTP.
 public class McpServerTest {
 
-	private static IDatabase db;
+	private static final IDatabase db = Tests.getDb();
 
 	@BeforeClass
 	public static void setup() {
-		db = Derby.createInMemory();
-		db.insert(Flow.of("Steel", FlowType.PRODUCT_FLOW, null));
-	}
-
-	@AfterClass
-	public static void tearDown() throws Exception {
-		db.close();
+		Tests.getModel(); // contains the product flow "Steel"
 	}
 
 	@Test

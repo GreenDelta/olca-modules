@@ -14,26 +14,30 @@ import org.openlca.core.services.ServerConfig;
 
 import com.google.gson.Gson;
 
-class Tests {
+/// Shared resources of the tests: creating a database takes some time, so the
+/// tests use the same in-memory database; tests that add data should delete it
+/// afterwards. The IPC server is only started when a test needs it.
+public class Tests {
 
 	private static Server server;
 	private static IDatabase db;
 
-	private static Server getServer() {
-		if (server == null) {
+	public static synchronized IDatabase getDb() {
+		if (db == null) {
 			db = Derby.createInMemory();
-			var config = ServerConfig.defaultOf(db)
+		}
+		return db;
+	}
+
+	private static synchronized Server getServer() {
+		if (server == null) {
+			var config = ServerConfig.defaultOf(getDb())
 					.withDataDir(DataDir.get())
 					.get();
 			server = new Server(config).withDefaultHandlers();
 			server.start().orElseThrow();
 		}
 		return server;
-	}
-
-	static IDatabase getDb() {
-		getServer();
-		return db;
 	}
 
 	private static String getUrl() {

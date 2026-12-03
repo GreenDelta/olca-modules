@@ -4,10 +4,7 @@ import static org.junit.Assert.*;
 
 import java.time.Duration;
 
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
 import org.junit.Test;
-import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.model.CalculationSetup;
 import org.openlca.core.services.Response;
@@ -16,19 +13,8 @@ import org.openlca.mcp.tools.ResultStore;
 
 public class ResultStoreTest {
 
-	private static IDatabase db;
-	private static TestModel model;
-
-	@BeforeClass
-	public static void setup() {
-		db = Derby.createInMemory();
-		model = TestModel.create(db);
-	}
-
-	@AfterClass
-	public static void tearDown() throws Exception {
-		db.close();
-	}
+	private static final IDatabase db = Tests.getDb();
+	private static final TestModel model = Tests.getModel();
 
 	private CalculationSetup calcSetup() {
 		return CalculationSetup.of(model.system())

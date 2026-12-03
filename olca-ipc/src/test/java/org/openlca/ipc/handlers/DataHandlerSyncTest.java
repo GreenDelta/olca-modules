@@ -6,30 +6,31 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.openlca.core.DataDir;
-import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.model.Source;
 import org.openlca.core.model.descriptors.RootDescriptor;
 import org.openlca.core.services.DataSync;
 import org.openlca.core.services.ServerConfig;
 import org.openlca.ipc.RpcRequest;
+import org.openlca.ipc.Tests;
 
 import com.google.gson.JsonObject;
 
 public class DataHandlerSyncTest {
 
-	private IDatabase db;
+	private final IDatabase db = Tests.getDb();
+	private final String id = UUID.randomUUID().toString();
 	private Sync sync;
 	private DataHandler handler;
 
 	@Before
 	public void setup() {
-		db = Derby.createInMemory();
 		sync = new Sync();
 		var config = ServerConfig.defaultOf(db)
 			.withDataDir(DataDir.get())
@@ -38,43 +39,43 @@ public class DataHandlerSyncTest {
 	}
 
 	@After
-	public void tearDown() throws Exception {
-		db.close();
+	public void tearDown() {
+		db.delete(db.get(Source.class, id));
 	}
 
 	@Test
 	public void testPut() {
 		assertNull(handler.put(request(source("a"))).error);
-		assertEquals(List.of("s1"), sync.saved);
-		assertEquals("a", db.get(Source.class, "s1").name);
+		assertEquals(List.of(id), sync.saved);
+		assertEquals("a", db.get(Source.class, id).name);
 	}
 
 	@Test
 	public void testPutLocked() {
 		handler.put(request(source("a")));
-		sync.locked.add("s1");
+		sync.locked.add(id);
 		var error = handler.put(request(source("b"))).error;
 		assertEquals(409, error.code);
-		assertEquals("a", db.get(Source.class, "s1").name);
+		assertEquals("a", db.get(Source.class, id).name);
 	}
 
 	@Test
 	public void testDelete() {
 		handler.put(request(source("a")));
-		sync.locked.add("s1");
+		sync.locked.add(id);
 		assertEquals(409, handler.delete(request(source("a"))).error.code);
-		assertNotNull(db.get(Source.class, "s1"));
+		assertNotNull(db.get(Source.class, id));
 
 		sync.locked.clear();
 		assertNull(handler.delete(request(source("a"))).error);
-		assertEquals(List.of("s1"), sync.deleted);
-		assertNull(db.get(Source.class, "s1"));
+		assertEquals(List.of(id), sync.deleted);
+		assertNull(db.get(Source.class, id));
 	}
 
 	private JsonObject source(String name) {
 		var obj = new JsonObject();
 		obj.addProperty("@type", "Source");
-		obj.addProperty("@id", "s1");
+		obj.addProperty("@id", id);
 		obj.addProperty("name", name);
 		return obj;
 	}

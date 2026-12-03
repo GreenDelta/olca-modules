@@ -30,7 +30,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /// Tests the HTTP behavior of the IPC server with its own server instance, as
-/// the shutdown test stops the server.
+/// the tests stop the server. They use the shared database of the tests,
+/// except the shutdown test, as a shutdown closes the database.
 public class ServerTest {
 
 	private final HttpClient http = HttpClient.newHttpClient();
@@ -38,15 +39,13 @@ public class ServerTest {
 	private static final String VERSION_CALL =
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"runtime/version\"}";
 
-	private IDatabase db;
+	private IDatabase db = Tests.getDb();
 	private Server server;
 	private int port;
 	private String url;
-	private boolean shutdown;
 
 	@Before
 	public void setup() throws IOException {
-		db = Derby.createInMemory();
 		server = startServer(false);
 	}
 
@@ -68,11 +67,8 @@ public class ServerTest {
 	}
 
 	@After
-	public void tearDown() throws IOException {
+	public void tearDown() {
 		server.stop();
-		if (!shutdown) {
-			db.close();
-		}
 	}
 
 	@Test
@@ -240,16 +236,21 @@ public class ServerTest {
 		server.stop();
 		var state = server.results().getState(id).value();
 		assertEquals("does not exist", state.get("error").getAsString());
+		db.delete(process, steel, co2, mass, units);
 	}
 
 	@Test
 	public void testShutdown() throws Exception {
+		// a shutdown closes the database, so we use a separate one
+		server.stop();
+		db = Derby.createInMemory();
+		server = startServer(false);
+
 		var r = post("/", "{\"jsonrpc\":\"2.0\",\"id\":1,"
 			+ "\"method\":\"runtime/shutdown\"}");
 		var resp = gson.fromJson(r.body(), RpcResponse.class);
 		assertNull(resp.error);
 		assertEquals("ok", resp.result.getAsString());
-		shutdown = true; // the database was closed by the server
 
 		// the server is stopped in the background; it must not accept
 		// connections anymore after a short time

@@ -7,10 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
 import org.junit.Test;
-import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
 import org.openlca.mcp.McpRegistry.ToolSpec;
 import org.openlca.mcp.tools.CoreTools;
@@ -25,17 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 public class McpRegistryTest {
 
-	private static IDatabase db;
-
-	@BeforeClass
-	public static void setup() {
-		db = Derby.createInMemory();
-	}
-
-	@AfterClass
-	public static void tearDown() throws Exception {
-		db.close();
-	}
+	private static final IDatabase db = Tests.getDb();
 
 	private McpRegistry registry() {
 		var json = new JacksonMcpJsonMapper(JsonMapper.builder().build());
