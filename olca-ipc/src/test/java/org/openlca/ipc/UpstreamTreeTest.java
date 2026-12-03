@@ -10,7 +10,6 @@ import java.util.function.Consumer;
 
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.model.Currency;
@@ -27,7 +26,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-@Ignore
 public class UpstreamTreeTest {
 
 	private final IDatabase db = Tests.getDb();

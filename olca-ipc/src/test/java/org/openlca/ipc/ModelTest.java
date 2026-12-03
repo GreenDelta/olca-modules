@@ -5,7 +5,6 @@ import static org.junit.Assert.assertEquals;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Assert;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.openlca.jsonld.Json;
 
@@ -17,7 +16,6 @@ public class ModelTest {
 	private static final AtomicInteger nextID = new AtomicInteger(0);
 
 	@Test
-	@Ignore
 	public void testCRUD() {
 
 		// insert a model
