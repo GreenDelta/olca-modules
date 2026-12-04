@@ -149,9 +149,11 @@ public class InMemLibrarySolver {
 				mapImpactMatrix(libImpIdx, libEnviIdx, matrix, impBuffer);
 			}
 
-			if (!impBuffer.isEmpty()) {
-				full.impactMatrix = impBuffer.finish();
-			}
+			// we always take the matrix from the buffer, even when it is empty: the
+			// impact matrix of the foreground model only has the columns of the
+			// foreground flows, but the full intervention index can contain
+			// additional flows from libraries
+			full.impactMatrix = impBuffer.finish();
 		}
 
 		private void mapImpactMatrix(
