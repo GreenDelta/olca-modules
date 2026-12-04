@@ -24,6 +24,9 @@ public class CategoryDao
 
 	private static Map<ModelType, String> tables;
 
+	/// Serializes the creation of categories in `sync`, see there.
+	private static final Object syncLock = new Object();
+
 	public CategoryDao(IDatabase database) {
 		super(Category.class, CategoryDescriptor.class, database);
 	}
@@ -190,10 +193,22 @@ public class CategoryDao
 	 * Creates the categories for the segments of the given path that do not yet
 	 * exist and returns the category of the last segment. If the given path is
 	 * empty or null, null is returned.
+	 * <p>
+	 * This is a check-then-insert operation and there is no unique constraint on
+	 * category paths in the database. Thus, it is serialized with a lock;
+	 * otherwise, concurrent requests (e.g. via the IPC or MCP server) that refer
+	 * to the same, not yet existing, category path would create duplicate
+	 * categories.
 	 */
 	public Category sync(ModelType type, String... path) {
 		if (type == null || path == null || path.length == 0)
 			return null;
+		synchronized (syncLock) {
+			return syncPath(type, path);
+		}
+	}
+
+	private Category syncPath(ModelType type, String... path) {
 		Category parent = null;
 		List<Category> next = getRootCategories(type);
 		for (var segment : path) {
