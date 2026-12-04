@@ -31,14 +31,14 @@ public class InMemLibrarySolver {
 
 		var fullData = new Builder(ctx).build();
 		var fullCtx = SolverContext.of(ctx.db(), fullData)
-				.withSolver(ctx.solver());
+			.withSolver(ctx.solver());
 		var n = fullData.techIndex.size();
 		var isSmall = ctx.solver().isNative()
-				? n < 1000
-				: n < 500;
+			? n < 1000
+			: n < 500;
 		return isSmall || !fullData.isSparse()
-				? InversionResult.of(fullCtx).calculate().provider()
-				: FactorizationSolver.solve(fullCtx);
+			? InversionResult.of(fullCtx).calculate().provider()
+			: FactorizationSolver.solve(fullCtx);
 	}
 
 	private static final class Builder {
@@ -58,27 +58,33 @@ public class InMemLibrarySolver {
 
 		MatrixData build() {
 			log.info("load all library data into memory");
-			fillInventory();
-			fillImpactModel();
 
+			// the order is important here, first complete the inventory
+			// model, then impact assessment model based on that
+			fillInventory();
+
+			// when the inventory model has no library links, the full
+			// inventory model is the same as the foreground model
 			if (full.techIndex == null) {
 				full.techIndex = origin.techIndex;
 			}
 			if (full.techMatrix == null) {
 				full.techMatrix = origin.techMatrix;
 			}
-
 			if (full.enviIndex == null) {
 				full.enviIndex = origin.enviIndex;
 			}
 			if (full.enviMatrix == null) {
 				full.enviMatrix = origin.enviMatrix;
 			}
-
 			if (full.costVector == null) {
 				full.costVector = origin.costVector;
 			}
 
+
+			// now complete the impact assessment model based on
+			// the inventory model
+			fillImpactModel();
 			if (full.impactIndex == null) {
 				full.impactIndex = origin.impactIndex;
 			}
@@ -90,7 +96,7 @@ public class InMemLibrarySolver {
 
 		private void fillImpactModel() {
 			if (MatrixIndex.isAbsent(origin.impactIndex)
-					|| MatrixIndex.isAbsent(full.enviIndex))
+				|| MatrixIndex.isAbsent(full.enviIndex))
 				return;
 			var impIdx = full.impactIndex = origin.impactIndex;
 			var enviIdx = full.enviIndex;
@@ -109,14 +115,14 @@ public class InMemLibrarySolver {
 			if (!nonLibIndicators.isEmpty()) {
 				var nonLibIdx = ImpactIndex.of(nonLibIndicators);
 				var contexts = new HashSet<Long>();
-				nonLibIdx.each((_idx, impact) -> contexts.add(impact.id));
+				nonLibIdx.each((_, impact) -> contexts.add(impact.id));
 				var interpreter = ParameterTable.interpreter(
-						ctx.db(), contexts, Collections.emptyList());
+					ctx.db(), contexts, Collections.emptyList());
 				var nonLibMatrix = ImpactBuilder.of(ctx.db(), enviIdx)
-						.withImpacts(nonLibIdx)
-						.withInterpreter(interpreter)
-						.build().impactMatrix;
-				mapImpactMatrix(nonLibIdx,enviIdx, nonLibMatrix, impBuffer);
+					.withImpacts(nonLibIdx)
+					.withInterpreter(interpreter)
+					.build().impactMatrix;
+				mapImpactMatrix(nonLibIdx, enviIdx, nonLibMatrix, impBuffer);
 			}
 
 			// collect impact factors for library impact categories
@@ -136,8 +142,8 @@ public class InMemLibrarySolver {
 				var libEnviIdx = lib.enviIndex();
 				var matrix = lib.matrixOf(LibMatrix.C);
 				if (MatrixIndex.isAbsent(libImpIdx)
-						|| MatrixIndex.isAbsent(libEnviIdx)
-						|| matrix == null)
+					|| MatrixIndex.isAbsent(libEnviIdx)
+					|| matrix == null)
 					continue;
 				log.info("map impact model of library {}", imp.library);
 				mapImpactMatrix(libImpIdx, libEnviIdx, matrix, impBuffer);
@@ -149,10 +155,10 @@ public class InMemLibrarySolver {
 		}
 
 		private void mapImpactMatrix(
-				ImpactIndex impIdx,
-				EnviIndex enviIdx,
-				MatrixReader m,
-				MatrixBuilder buffer
+			ImpactIndex impIdx,
+			EnviIndex enviIdx,
+			MatrixReader m,
+			MatrixBuilder buffer
 		) {
 			if (impIdx == null || enviIdx == null || m == null)
 				return;
@@ -181,12 +187,12 @@ public class InMemLibrarySolver {
 			var techBuffer = new MatrixBuilder();
 			var enviBuffer = new MatrixBuilder();
 			var costBuffer = origin.costVector != null
-					? new TDoubleArrayList(origin.techIndex.size())
-					: null;
+				? new TDoubleArrayList(origin.techIndex.size())
+				: null;
 
 			mapTechMatrix(origin.techIndex, origin.techMatrix, techBuffer);
 			mapEnviMatrix(
-					origin.enviIndex, origin.techIndex, origin.enviMatrix, enviBuffer);
+				origin.enviIndex, origin.techIndex, origin.enviMatrix, enviBuffer);
 			if (costBuffer != null) {
 				mapCosts(origin.techIndex, origin.costVector, costBuffer);
 			}
@@ -235,7 +241,7 @@ public class InMemLibrarySolver {
 		}
 
 		private void mapTechMatrix(
-				TechIndex idx, MatrixReader m, MatrixBuilder buffer
+			TechIndex idx, MatrixReader m, MatrixBuilder buffer
 		) {
 			if (idx == null || m == null)
 				return;
@@ -256,17 +262,17 @@ public class InMemLibrarySolver {
 		}
 
 		private void mapEnviMatrix(
-				EnviIndex enviIdx,
-				TechIndex techIndex,
-				MatrixReader m,
-				MatrixBuilder buffer
+			EnviIndex enviIdx,
+			TechIndex techIndex,
+			MatrixReader m,
+			MatrixBuilder buffer
 		) {
 			if (enviIdx == null)
 				return;
 			if (full.enviIndex == null) {
 				full.enviIndex = enviIdx.isRegionalized()
-						? EnviIndex.createRegionalized()
-						: EnviIndex.create();
+					? EnviIndex.createRegionalized()
+					: EnviIndex.create();
 			}
 			var fullEnviIdx = full.enviIndex;
 			fullEnviIdx.addAll(enviIdx);
@@ -285,7 +291,7 @@ public class InMemLibrarySolver {
 		}
 
 		private void mapCosts(
-				TechIndex idx, double[] costs, TDoubleArrayList buffer
+			TechIndex idx, double[] costs, TDoubleArrayList buffer
 		) {
 			var fullIdx = full.techIndex;
 			if (buffer.size() < fullIdx.size()) {
