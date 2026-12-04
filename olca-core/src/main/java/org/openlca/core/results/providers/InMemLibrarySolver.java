@@ -20,6 +20,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import gnu.trove.list.array.TDoubleArrayList;
+import gnu.trove.list.array.TIntArrayList;
+import gnu.trove.map.hash.TLongObjectHashMap;
 
 /// A solver that loads all library data in to memory first and then uses a
 /// standard solver to calculate the results.
@@ -126,6 +128,7 @@ public class InMemLibrarySolver {
 			}
 
 			// collect impact factors for library impact categories
+			var flowCols = flowColumnsOf(enviIdx);
 			var libs = new HashSet<String>();
 			for (var imp : impIdx) {
 				if (!imp.isFromLibrary() || libs.contains(imp.library))
@@ -146,7 +149,7 @@ public class InMemLibrarySolver {
 					|| matrix == null)
 					continue;
 				log.info("map impact model of library {}", imp.library);
-				mapImpactMatrix(libImpIdx, libEnviIdx, matrix, impBuffer);
+				mapLibImpactMatrix(libImpIdx, libEnviIdx, matrix, flowCols, impBuffer);
 			}
 
 			// we always take the matrix from the buffer, even when it is empty: the
@@ -174,6 +177,74 @@ public class InMemLibrarySolver {
 				var targetCol = fullEnvIdx.of(colFlow);
 				buffer.set(targetRow, targetCol, val);
 			});
+		}
+
+		/// Maps the characterization factors of a library to the full impact
+		/// matrix. A factor without location is a default factor of a flow and is
+		/// set for every column of that flow in the full intervention index (i.e.
+		/// for every location of that flow in a regionalized calculation).
+		/// Factors with location are then set for the exact flow-location pair in
+		/// a regionalized calculation, overwriting the default factor, and are
+		/// ignored in a non-regionalized calculation.
+		private void mapLibImpactMatrix(
+			ImpactIndex impIdx,
+			EnviIndex enviIdx,
+			MatrixReader m,
+			TLongObjectHashMap<TIntArrayList> flowCols,
+			MatrixBuilder buffer
+		) {
+			if (impIdx == null || enviIdx == null || m == null)
+				return;
+
+			var fullImpIdx = full.impactIndex;
+			var fullEnvIdx = full.enviIndex;
+			var regionalized = fullEnvIdx.isRegionalized();
+			var regionalFactors = new ArrayList<RegionalFactor>();
+
+			m.iterate((row, col, val) -> {
+				var targetRow = fullImpIdx.of(impIdx.at(row));
+				if (targetRow < 0)
+					return;
+				var colFlow = enviIdx.at(col);
+
+				if (colFlow.location() != null) {
+					if (regionalized) {
+						var targetCol = fullEnvIdx.of(colFlow);
+						if (targetCol >= 0) {
+							regionalFactors.add(new RegionalFactor(targetRow, targetCol, val));
+						}
+					}
+					return;
+				}
+
+				var targetCols = flowCols.get(colFlow.flow().id);
+				if (targetCols == null)
+					return;
+				for (int i = 0; i < targetCols.size(); i++) {
+					buffer.set(targetRow, targetCols.get(i), val);
+				}
+			});
+
+			for (var f : regionalFactors) {
+				buffer.set(f.row(), f.col(), f.value());
+			}
+		}
+
+		/// Returns a map: flow ID -> columns of that flow in the given index.
+		private TLongObjectHashMap<TIntArrayList> flowColumnsOf(EnviIndex idx) {
+			var map = new TLongObjectHashMap<TIntArrayList>();
+			idx.each((col, flow) -> {
+				var cols = map.get(flow.flow().id);
+				if (cols == null) {
+					cols = new TIntArrayList(1);
+					map.put(flow.flow().id, cols);
+				}
+				cols.add(col);
+			});
+			return map;
+		}
+
+		private record RegionalFactor(int row, int col, double value) {
 		}
 
 		private void fillInventory() {
