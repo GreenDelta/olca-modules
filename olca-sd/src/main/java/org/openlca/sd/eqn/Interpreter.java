@@ -2,7 +2,6 @@ package org.openlca.sd.eqn;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Consumer;
 
 import org.antlr.v4.runtime.CharStreams;
@@ -48,15 +47,8 @@ public class Interpreter {
 			return Res.error("provided expression is empty");
 
 		// predefined no-parameter functions that are not variables
-		var fns = Set.of(
-			Id.of("INF"),
-			Id.of("PI"),
-			Id.of("DT"),
-			Id.of("STARTTIME"),
-			Id.of("STOPTIME"),
-			Id.of("TIME"),
-			Id.of("SELF")
-		);
+		var fns = new HashSet<>(EqnSyntax.constants());
+		fns.add(Id.of("SELF"));
 
 		try {
 			var lexer = new EqnLexer(CharStreams.fromString(expression));

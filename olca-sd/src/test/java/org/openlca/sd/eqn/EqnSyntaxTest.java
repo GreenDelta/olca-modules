@@ -80,6 +80,77 @@ public class EqnSyntaxTest {
 		assertEquals("", EqnSyntax.nameOf(Id.of("")));
 	}
 
+	@Test
+	public void testTokens() {
+		checkTokens("IF a > PI THEN MAX(b, 1.5) ELSE \"my Var\" {note}",
+			"KEYWORD:IF", "VARIABLE:a", "SYMBOL:>", "CONSTANT:PI",
+			"KEYWORD:THEN", "FUNCTION:MAX", "SYMBOL:(", "VARIABLE:b", "SYMBOL:,",
+			"NUMBER:1.5", "SYMBOL:)", "KEYWORD:ELSE", "VARIABLE:\"my Var\"",
+			"COMMENT:{note}");
+		checkTokens("{a}{b} x[i, 2] % y mod time",
+			"COMMENT:{a}", "COMMENT:{b}", "VARIABLE:x", "SYMBOL:[",
+			"SUBSCRIPT:i", "SYMBOL:,", "NUMBER:2", "SYMBOL:]", "SYMBOL:%",
+			"VARIABLE:y", "KEYWORD:mod", "CONSTANT:time");
+
+		// braces in quoted names are not comments
+		checkTokens("\"a {b}\" + c", "VARIABLE:\"a {b}\"", "SYMBOL:+", "VARIABLE:c");
+
+		// incomplete equations and invalid characters
+		checkTokens("2 * MAX(x, ",
+			"NUMBER:2", "SYMBOL:*", "FUNCTION:MAX", "SYMBOL:(", "VARIABLE:x",
+			"SYMBOL:,");
+		checkTokens("x # y {z", "VARIABLE:x", "VARIABLE:y");
+		checkTokens("\"😀 x\" + y {😀} * z",
+			"VARIABLE:\"😀 x\"", "SYMBOL:+", "VARIABLE:y",
+			"COMMENT:{😀}", "SYMBOL:*", "VARIABLE:z");
+
+		checkTokens("");
+		checkTokens(null);
+	}
+
+	private void checkTokens(String eqn, String... expected) {
+		var tokens = EqnSyntax.tokensOf(eqn);
+		var strings = new String[tokens.size()];
+		int pos = 0;
+		for (int i = 0; i < strings.length; i++) {
+			var t = tokens.get(i);
+			// the positions must be ordered and match the text
+			assertTrue(t.start() >= pos);
+			assertEquals(t.text(), eqn.substring(t.start(), t.end()));
+			pos = t.end();
+			strings[i] = t.type() + ":" + t.text();
+		}
+		assertArrayEquals(expected, strings);
+	}
+
+	@Test
+	public void testErrorPositions() {
+		checkErrorAt("2 * x yz + 1", "yz");
+		checkErrorAt("x # 2", "#");
+		checkErrorAt("2 * (x + ", "+");
+		checkErrorAt("a * \"my var", "\"my var");
+		checkErrorAt("a {my var", "{my var");
+		checkErrorAt("\"😀\" * ) + 1", ")");
+		assertTrue(EqnSyntax.errorOf("2 * x").isEmpty());
+		assertTrue(EqnSyntax.errorOf("").isEmpty());
+		assertTrue(EqnSyntax.errorOf(null).isEmpty());
+	}
+
+	private void checkErrorAt(String eqn, String expected) {
+		var error = EqnSyntax.errorOf(eqn).orElseThrow();
+		assertEquals(expected, eqn.substring(error.start(), error.end()));
+	}
+
+	@Test
+	public void testPredefinedNames() {
+		var funcs = new EvalContext().funcNames();
+		for (var name : new String[]{"max", "ACOS", "ARCCOS", "init"}) {
+			assertTrue(name, funcs.contains(Id.of(name)));
+		}
+		assertFalse(funcs.contains(Id.of("x")));
+		assertTrue(EqnSyntax.constants().contains(Id.of("time")));
+	}
+
 	private void checkName(String name, String expected) {
 		var id = Id.of(name);
 		var eqnName = EqnSyntax.nameOf(id);
