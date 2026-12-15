@@ -142,6 +142,7 @@ public class CoupledSimulator {
 		var setup = CalculationSetup.of(system)
 			.withParameters(params)
 			.withAllocation(sysLink.allocation())
+			.withRegionalization(model.lca().withRegionalization())
 			.withAmount(amount)
 			.withImpactMethod(resolver.impactMethod());
 		return Res.ok(setup);

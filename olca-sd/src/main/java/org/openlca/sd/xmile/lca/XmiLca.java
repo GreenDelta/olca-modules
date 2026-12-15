@@ -5,6 +5,7 @@ import java.util.List;
 
 import jakarta.xml.bind.annotation.XmlAccessType;
 import jakarta.xml.bind.annotation.XmlAccessorType;
+import jakarta.xml.bind.annotation.XmlAttribute;
 import jakarta.xml.bind.annotation.XmlElement;
 
 @XmlAccessorType(XmlAccessType.FIELD)
@@ -13,11 +14,23 @@ public class XmiLca {
 	public static final String NS = "https://openlca.org/xmile-extensions";
 	public static final String PREFIX = "olca";
 
+	@XmlAttribute(name = "regionalized")
+	private Boolean regionalized;
+
 	@XmlElement(name = "impactMethod", namespace = XmiLca.NS)
 	private XmiEntityRef impactMethod;
 
 	@XmlElement(name = "systemBinding", namespace = XmiLca.NS)
 	private List<XmiSystemBinding> systemBindings;
+
+	public boolean isRegionalized() {
+		return regionalized != null && regionalized;
+	}
+
+	/// The attribute is only written when it is true.
+	public void setRegionalized(boolean b) {
+		this.regionalized = b ? Boolean.TRUE : null;
+	}
 
 	public XmiEntityRef impactMethod() {
 		return impactMethod;

@@ -279,10 +279,13 @@ class XmileWriter {
 
 	private void putExtensions(Xmile xmile) {
 		var lca = model.lca();
-		if (lca.impactMethod() == null && lca.systemBindings().isEmpty())
+		if (lca.impactMethod() == null
+			&& lca.systemBindings().isEmpty()
+			&& !lca.withRegionalization())
 			return;
 
 		var ex = new XmiLca();
+		ex.setRegionalized(lca.withRegionalization());
 		if (lca.impactMethod() != null) {
 			ex.setImpactMethod(xmiRefOf(lca.impactMethod()));
 		}
