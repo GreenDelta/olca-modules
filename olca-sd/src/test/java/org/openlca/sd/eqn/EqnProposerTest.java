@@ -16,7 +16,7 @@ import org.openlca.sd.model.Stock;
 import org.openlca.sd.model.cells.Cell;
 
 /// In the equations of these tests, `|` is the position of the cursor.
-public class EqnProposalTest {
+public class EqnProposerTest {
 
 	private SdModel model;
 
@@ -104,9 +104,10 @@ public class EqnProposalTest {
 		check("pi|");
 		check("2 > 1 or|");
 
-		assertTrue(EqnProposal.of(null, null, "x", 1).isEmpty());
-		assertTrue(EqnProposal.of(model, null, null, 0).isEmpty());
-		assertTrue(EqnProposal.of(model, null, "x", 2).isEmpty());
+		var proposer = new EqnProposer(model, null);
+		assertTrue(proposer.at(null, 0).isEmpty());
+		assertTrue(proposer.at("x", 2).isEmpty());
+		assertTrue(proposer.at("x", -1).isEmpty());
 	}
 
 	@Test
@@ -116,7 +117,7 @@ public class EqnProposalTest {
 
 	@Test
 	public void testExcludeOwnVariable() {
-		var proposals = EqnProposal.of(model, Id.of("births"), "bi", 2);
+		var proposals = new EqnProposer(model, Id.of("births")).at("bi", 2);
 		assertEquals(1, proposals.size());
 		assertEquals("Birth_rate", proposals.getFirst().text());
 	}
@@ -168,6 +169,6 @@ public class EqnProposalTest {
 
 	private List<EqnProposal> proposalsOf(String input) {
 		int pos = input.indexOf('|');
-		return EqnProposal.of(model, null, input.replace("|", ""), pos);
+		return new EqnProposer(model, null).at(input.replace("|", ""), pos);
 	}
 }
