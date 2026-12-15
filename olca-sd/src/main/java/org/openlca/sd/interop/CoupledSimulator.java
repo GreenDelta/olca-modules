@@ -143,6 +143,7 @@ public class CoupledSimulator {
 			.withParameters(params)
 			.withAllocation(sysLink.allocation())
 			.withRegionalization(model.lca().withRegionalization())
+			.withCosts(model.lca().withCosts())
 			.withAmount(amount)
 			.withImpactMethod(resolver.impactMethod());
 		return Res.ok(setup);

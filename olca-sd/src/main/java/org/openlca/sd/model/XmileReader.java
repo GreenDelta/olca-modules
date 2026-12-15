@@ -137,6 +137,7 @@ class XmileReader {
 
 		var lca = model.lca();
 		lca.withRegionalization(extensions.isRegionalized());
+		lca.withCosts(extensions.hasCosts());
 		if (extensions.impactMethod() != null) {
 			lca.impactMethod(refOf(extensions.impactMethod()));
 		}

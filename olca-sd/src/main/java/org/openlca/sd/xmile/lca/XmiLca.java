@@ -17,6 +17,9 @@ public class XmiLca {
 	@XmlAttribute(name = "regionalized")
 	private Boolean regionalized;
 
+	@XmlAttribute(name = "costs")
+	private Boolean costs;
+
 	@XmlElement(name = "impactMethod", namespace = XmiLca.NS)
 	private XmiEntityRef impactMethod;
 
@@ -30,6 +33,15 @@ public class XmiLca {
 	/// The attribute is only written when it is true.
 	public void setRegionalized(boolean b) {
 		this.regionalized = b ? Boolean.TRUE : null;
+	}
+
+	public boolean hasCosts() {
+		return costs != null && costs;
+	}
+
+	/// The attribute is only written when it is true.
+	public void setCosts(boolean b) {
+		this.costs = b ? Boolean.TRUE : null;
 	}
 
 	public XmiEntityRef impactMethod() {

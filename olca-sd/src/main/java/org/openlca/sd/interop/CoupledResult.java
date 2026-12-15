@@ -25,6 +25,7 @@ public class CoupledResult {
 
 	private ImpactIndex impactIdx;
 	private List<Double>[] impactResults;
+	private final List<Double> costResults = new ArrayList<>();
 
 	public CoupledResult(SimSpecs simSpecs) {
 		this.simSpecs = Objects.requireNonNull(simSpecs);
@@ -38,6 +39,10 @@ public class CoupledResult {
 		return impactIdx != null
 				&& !impactIdx.isEmpty()
 				&& impactResults != null;
+	}
+
+	public boolean hasCosts() {
+		return !costResults.isEmpty();
 	}
 
 	public List<ImpactDescriptor> getImpactCategories() {
@@ -77,7 +82,19 @@ public class CoupledResult {
 		int i = impactIdx.of(indicator);
 		if (i < 0 || i >= impactResults.length || impactResults[i] == null)
 			return new double[time.size()];
-		var list = impactResults[i];
+		return arrayOf(impactResults[i]);
+	}
+
+	/// Returns the net costs of all product systems for each simulation step, in
+	/// the reference currency of the database. Revenues are subtracted, so that
+	/// the values can be negative.
+	public double[] costResults() {
+		return hasCosts()
+			? arrayOf(costResults)
+			: new double[time.size()];
+	}
+
+	private static double[] arrayOf(List<Double> list) {
 		var array = new double[list.size()];
 		for (int k = 0; k < list.size(); k++) {
 			var v = list.get(k);
@@ -105,17 +122,34 @@ public class CoupledResult {
 		if (state == null)
 			return;
 		time.add(state.time());
-		appendDispose(rs);
+		if (rs != null) {
+			appendImpacts(rs);
+			appendCosts(rs);
+			for (var r : rs) {
+				r.dispose();
+			}
+		}
 		for (var v : state.vars().values()) {
 			vars.putIfAbsent(v.name(), v);
 		}
 	}
 
-	@SuppressWarnings("unchecked")
-	private void appendDispose(List<LcaResult> rs) {
-		if (rs == null || rs.isEmpty())
-			return;
+	private void appendCosts(List<LcaResult> rs) {
+		double sum = 0;
+		boolean hasCosts = false;
+		for (var r : rs) {
+			if (r.hasCosts()) {
+				sum += r.getTotalCosts();
+				hasCosts = true;
+			}
+		}
+		if (hasCosts) {
+			costResults.add(sum);
+		}
+	}
 
+	@SuppressWarnings("unchecked")
+	private void appendImpacts(List<LcaResult> rs) {
 		if (impactIdx == null) {
 			for (var r : rs) {
 				if (r.hasImpacts()) {
@@ -136,7 +170,6 @@ public class CoupledResult {
 				var value = r.getTotalImpactValueOf(indicator);
 				results[i] += value;
 			}
-			r.dispose();
 		}
 
 		if (impactResults == null) {

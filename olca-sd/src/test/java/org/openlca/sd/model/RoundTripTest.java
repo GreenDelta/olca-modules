@@ -117,4 +117,23 @@ public class RoundTripTest {
 			}
 		}
 	}
+
+	@Test
+	public void testCosts() throws IOException {
+		for (var withCosts : new boolean[]{true, false}) {
+			var model = new SdModel();
+			model.setId("a-model");
+			model.setName("Model");
+			model.setSimSpecs(new SimSpecs());
+			model.lca().withCosts(withCosts);
+
+			var file = folder.newFile();
+			model.writeTo(file).orElseThrow();
+			assertEquals(withCosts,
+				Files.readString(file.toPath()).contains("costs="));
+			var lca = SdModel.readFrom(file).orElseThrow().lca();
+			assertEquals(withCosts, lca.withCosts());
+			assertFalse(lca.withRegionalization());
+		}
+	}
 }
