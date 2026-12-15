@@ -43,7 +43,7 @@ ELSE:   [eE][lL][sS][eE] ;
 
 ID : STR | KEYWORD;
 KEYWORD : KEYWORD_START (KEYWORD_START | [0-9])* ;
-KEYWORD_START :  ([a-z] | [A-Z] | '_' | '$') ;
+KEYWORD_START :  ([a-z] | [A-Z] | '_' | '$' | [\u00A1-\uFFFD]) ;
 STR : '"' .+? '"';
 NUMBER:  [0-9]+ ('.' [0-9]+)? NUM_EXP? | '.' [0-9]+ NUM_EXP? ;
 NUM_EXP: ('e' | 'E') [+-]? [0-9]+ ;

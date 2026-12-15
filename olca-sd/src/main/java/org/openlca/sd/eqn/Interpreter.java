@@ -37,12 +37,10 @@ public class Interpreter {
 	}
 
 	public Res<Cell> eval(String expression) {
-		if (Id.isNil(expression))
-			return Res.error("empty expression provided");
-		var lexer = new EqnLexer(CharStreams.fromString(expression));
-		var tokens = new CommonTokenStream(lexer);
-		var parser = new EqnParser(tokens);
-		return new EvalVisitor(ctx).visit(parser.eqn());
+		var tree = EqnSyntax.parse(expression);
+		return tree.isError()
+			? tree.castError()
+			: new EvalVisitor(ctx).visit(tree.value());
 	}
 
 	public static Res<List<Id>> varsOf(String expression) {

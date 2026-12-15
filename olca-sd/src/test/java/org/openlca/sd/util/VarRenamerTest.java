@@ -37,4 +37,24 @@ public class VarRenamerTest {
 		assertEquals(1, stock.inFlows().size());
 		assertTrue(stock.outFlows().isEmpty());
 	}
+
+	@Test
+	public void testQuoteNames() {
+		var rate = new Auxil(Id.of("rate"), Cell.of(21), "");
+		var aux = new Auxil(Id.of("aux"), Cell.of("2 * Rate + MAX(rate, 1)"), "");
+		var model = new SdModel();
+		model.vars().addAll(List.of(rate, aux));
+
+		// a plain name would be read as a subtraction
+		VarRenamer.rename(model, rate, Id.of("CO2-Rate")).orElseThrow();
+		assertEquals(
+			"2 * \"CO2-Rate\" + MAX(\"CO2-Rate\", 1)",
+			((EqnCell) aux.def()).value());
+
+		// quotes are removed again, when they are not required
+		VarRenamer.rename(model, rate, Id.of("CO2 Rate")).orElseThrow();
+		assertEquals(
+			"2 * co2_rate + MAX(co2_rate, 1)",
+			((EqnCell) aux.def()).value());
+	}
 }
