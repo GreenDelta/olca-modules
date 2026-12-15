@@ -30,12 +30,6 @@ public class Eq implements Func {
 				return Res.ok(Cell.of(result));
 			}
 
-			// Both are booleans
-			if (a.isBoolCell() && b.isBoolCell()) {
-				boolean result = a.asBool() == b.asBool();
-				return Res.ok(Cell.of(result));
-			}
-
 			// Both are empty
 			if (a.isEmpty() && b.isEmpty()) {
 				return Res.ok(Cell.of(true));

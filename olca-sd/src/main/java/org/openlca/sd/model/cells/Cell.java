@@ -10,7 +10,6 @@ public sealed interface Cell permits
 	EmptyCell,
 	TensorCell,
 	NumCell,
-	BoolCell,
 	EqnCell,
 	LookupCell,
 	LookupEqnCell,
@@ -29,8 +28,10 @@ public sealed interface Cell permits
 			: empty();
 	}
 
+	/// There is no boolean type in XMILE: logical values are just numbers, with
+	/// `1` for `true` and `0` for `false`.
 	static Cell of(boolean b) {
-		return new BoolCell(b);
+		return new NumCell(b ? 1 : 0);
 	}
 
 	static Cell of(String eqn) {
@@ -53,10 +54,6 @@ public sealed interface Cell permits
 		return this instanceof NumCell;
 	}
 
-	default boolean isBoolCell() {
-		return this instanceof BoolCell;
-	}
-
 	default boolean isEqnCell() {
 		return this instanceof EqnCell;
 	}
@@ -73,13 +70,9 @@ public sealed interface Cell permits
 		return num;
 	}
 
-	default BoolCell asBoolCell() {
-		if (this instanceof BoolCell cell)
-			return cell;
-		throw new IllegalStateException("is not a NumCell");
-	}
-
+	/// Returns the logical value of a numeric cell: all non-zero values are
+	/// `true`, while zero is `false`.
 	default boolean asBool() {
-		return asBoolCell().value();
+		return asNum() != 0;
 	}
 }

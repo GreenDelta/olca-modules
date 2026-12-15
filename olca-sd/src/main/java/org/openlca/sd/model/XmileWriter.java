@@ -1,7 +1,6 @@
 package org.openlca.sd.model;
 
 import org.openlca.commons.Strings;
-import org.openlca.sd.model.cells.BoolCell;
 import org.openlca.sd.model.cells.Cell;
 import org.openlca.sd.model.cells.EmptyCell;
 import org.openlca.sd.model.cells.EqnCell;
@@ -169,7 +168,6 @@ class XmileWriter {
 
 	private void fillVariable(XmiEvaluatable x, Cell cell) {
 		switch (cell) {
-			case BoolCell(boolean b) -> x.setEqn(Boolean.toString(b));
 			case EmptyCell ignore -> {
 			}
 			case EqnCell(String eqn) -> x.setEqn(eqn);
@@ -217,7 +215,6 @@ class XmileWriter {
 
 	private void fillElement(XmiElement x, Cell cell) {
 		switch (cell) {
-			case BoolCell(boolean b) -> x.setEqn(Boolean.toString(b));
 			case EmptyCell ignore -> {
 			}
 			case EqnCell(String eqn) -> x.setEqn(eqn);

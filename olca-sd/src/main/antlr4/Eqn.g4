@@ -1,5 +1,7 @@
 grammar Eqn;
 
+// The order of the alternatives defines the precedence of the operators. It
+// follows the operator table in section 3.3.1 of the XMILE standard.
 eqn:
        '(' eqn ')'                                        # Parens
     |   ID '[' subscript (',' subscript)* ']'             # ArrayAccess
@@ -9,8 +11,10 @@ eqn:
     |   <assoc=right> NOT eqn                             # Not
     |   eqn op=( '*' | '/' | MOD ) eqn                    # MulDiv
     |   eqn op=('+'|'-') eqn                              # AddSub
-    |   eqn op=( EQ | NEQ | GT | GE | LT | LE ) eqn       # Comp
-    |   eqn op=( AND | OR ) eqn                           # Logic
+    |   eqn op=( GT | GE | LT | LE ) eqn                  # Comp
+    |   eqn op=( EQ | NEQ ) eqn                           # Comp
+    |   eqn op=AND eqn                                    # Logic
+    |   eqn op=OR eqn                                     # Logic
     |   IF eqn THEN eqn ELSE eqn                          # IfThenElse
     |   NUMBER                                            # number
     |   ID                                                # var
