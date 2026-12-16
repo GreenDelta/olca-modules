@@ -1,5 +1,6 @@
 package org.openlca.io.olca;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 import org.openlca.core.database.FileStore;
@@ -12,6 +13,8 @@ import org.openlca.core.model.FlowProperty;
 import org.openlca.core.model.FlowPropertyFactor;
 import org.openlca.core.model.Location;
 import org.openlca.core.model.ModelType;
+import org.openlca.core.model.ParameterRedef;
+import org.openlca.core.model.Process;
 import org.openlca.core.model.RootEntity;
 import org.openlca.core.model.Source;
 import org.openlca.core.model.Unit;
@@ -150,6 +153,40 @@ public class TransferContext {
 		} catch (Exception e) {
 			log.error("Failed to copy files of " + type + " :: " + refId, e);
 		}
+	}
+
+	/// Maps the contexts (processes or impact categories) of the given parameter
+	/// redefinitions to the target database. Redefinitions for which there is no
+	/// corresponding context in the target database are removed from the list,
+	/// because redefinitions with an unknown context would be applied as
+	/// redefinitions of global parameters in a calculation.
+	public void swapParameterContexts(
+		List<ParameterRedef> redefs, RootEntity owner
+	) {
+		redefs.removeIf(redef -> {
+			if (redef.contextId == null)
+				return false;
+			long targetId = mapParameterContext(redef);
+			if (targetId == 0) {
+				log.warn("removed redefinition of parameter '" + redef.name
+					+ "' from '" + owner.name
+					+ "': its context does not exist in the target database");
+				return true;
+			}
+			redef.contextId = targetId;
+			return false;
+		});
+	}
+
+	private long mapParameterContext(ParameterRedef redef) {
+		if (redef.contextType == ModelType.IMPACT_CATEGORY)
+			return seq.get(ModelType.IMPACT_CATEGORY, redef.contextId);
+		long id = seq.get(ModelType.PROCESS, redef.contextId);
+		// in a migration, a process can be mapped to a result, which does not
+		// have parameters; IDs are unique over all entity types in a database
+		return id != 0 && target.getDescriptor(Process.class, id) != null
+			? id
+			: 0;
 	}
 
 	/// Returns the corresponding flow property factor of the destination flow.
