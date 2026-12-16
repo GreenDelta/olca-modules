@@ -112,7 +112,7 @@ class SegmentWeights {
 
 		private final ProductSystem system;
 		private final GroupMap groups;
-		private final ResultProvider provider;
+		private final ResultProvider result;
 		private final TechIndex techIdx;
 		private final double demand;
 		private final int refIdx;
@@ -121,7 +121,7 @@ class SegmentWeights {
 		private Builder(ProductSystem system, LcaResult result, GroupMap groups) {
 			this.system = system;
 			this.groups = groups;
-			this.provider = result.provider();
+			this.result = result.provider();
 			this.techIdx = result.techIndex();
 			var ref = result.demand().techFlow();
 			this.demand = result.demand().value();
@@ -130,8 +130,8 @@ class SegmentWeights {
 		}
 
 		SegmentWeights build() {
-			var consumers = consumersOfReachable();
-			var core = coreOf(consumers);
+			var graph = reachableSubGraph();
+			var core = coreOf(graph);
 			int n = core.length;
 
 			var log = LoggerFactory.getLogger(getClass());
@@ -146,16 +146,16 @@ class SegmentWeights {
 			var segmentMatrix = new HashPointMatrix(n, n);
 			for (int row = 0; row < n; row++) {
 				int i = core[row];
-				double diag = provider.techValueOf(i, i);
+				double diag = result.techValueOf(i, i);
 				matrix.set(row, row, diag);
 				segmentMatrix.set(row, row, diag);
 				boolean isGrouped = groupOf(i) != null;
-				for (int j : consumers.get(i)) {
+				for (int j : graph.get(i)) {
 					if (i == j)
 						continue;
 					// all consumers of a core provider are also in the core
 					int col = positions.get(j);
-					double value = provider.techValueOf(i, j);
+					double value = result.techValueOf(i, j);
 					matrix.set(row, col, value);
 					if (!isGrouped) {
 						segmentMatrix.set(row, col, value);
@@ -207,57 +207,61 @@ class SegmentWeights {
 				: groups.map().get(pid);
 		}
 
-		/// Follows the links from the reference process and returns the matrix
-		/// indices of the direct consumers for each provider that is reachable.
-		/// The consumers are also reachable.
-		private Map<Integer, List<Integer>> consumersOfReachable() {
+		/// Returns the sub-graph that is reachable from the reference process. It
+		/// maps the matrix index of each reachable provider to the matrix indices
+		/// of its directly linked processes, which are also reachable then.
+		private Map<Integer, List<Integer>> reachableSubGraph() {
 
-			// using sets removes double links; their sum is in the matrix
-			var links = new HashMap<Long, Set<Integer>>();
+			// using sets removes double links;
+			// process-id -> matrix indices of its providers
+			var providerMap = new HashMap<Long, Set<Integer>>();
 			for (var link : system.processLinks) {
 				var techFlow = techIdx.getProvider(link.providerId, link.flowId);
 				if (techFlow == null)
 					continue;
-				links.computeIfAbsent(link.processId, _ -> new LinkedHashSet<>())
+				providerMap
+					.computeIfAbsent(link.processId, _ -> new LinkedHashSet<>())
 					.add(techIdx.of(techFlow));
 			}
 
-			var consumers = new HashMap<Integer, List<Integer>>();
-			consumers.put(refIdx, new ArrayList<>());
+			// matrix index of provider -> matrix indices of linked processes
+			var graph = new HashMap<Integer, List<Integer>>();
+			graph.put(refIdx, new ArrayList<>()); // indicates "visited"
 			var queue = new ArrayDeque<Integer>();
 			queue.add(refIdx);
 			while (!queue.isEmpty()) {
 				int j = queue.poll();
-				var providers = links.getOrDefault(
+				var providers = providerMap.getOrDefault(
 					techIdx.at(j).providerId(), Collections.emptySet());
 				for (int i : providers) {
-					var list = consumers.get(i);
+					var list = graph.get(i);
 					if (list == null) {
 						list = new ArrayList<>();
-						consumers.put(i, list);
+						graph.put(i, list);
 						queue.add(i);
 					}
 					list.add(j);
 				}
 			}
-			return consumers;
+			return graph;
 		}
 
 		/// Returns the matrix indices of the providers of the core: all reachable
-		/// providers that are grouped and their direct and indirect consumers.
-		private int[] coreOf(Map<Integer, List<Integer>> consumers) {
+		/// providers that are grouped and all intermediate processes between these
+		/// providers and the reference process.
+		private int[] coreOf(Map<Integer, List<Integer>> graph) {
 			var core = new LinkedHashSet<Integer>();
 			var queue = new ArrayDeque<Integer>();
-			for (int i : consumers.keySet()) {
-				if (groupOf(i) != null) {
-					core.add(i);
-					queue.add(i);
+			for (int provider : graph.keySet()) {
+				if (groupOf(provider) != null) {
+					core.add(provider);
+					queue.add(provider);
 				}
 			}
 			while (!queue.isEmpty()) {
-				for (int j : consumers.get(queue.poll())) {
-					if (core.add(j)) {
-						queue.add(j);
+				for (int process : graph.get(queue.poll())) {
+					if (core.add(process)) {
+						queue.add(process);
 					}
 				}
 			}
