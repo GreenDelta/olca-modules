@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.List;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -116,6 +117,25 @@ public class RoundTripTest {
 				assertEquals(withSystem ? 1 : 0, lca.systemBindings().size());
 			}
 		}
+	}
+
+	@Test
+	public void testParamBindings() throws IOException {
+		var model = new SdModel();
+		model.setId("a-model");
+		model.setName("Model");
+		model.setSimSpecs(new SimSpecs());
+		var bindings = List.of(
+			new VarBinding(Id.of("a"), "p", null),
+			new VarBinding(Id.of("b"), "q", new EntityRef(
+				"Impact", "an-impact", ModelType.IMPACT_CATEGORY)));
+		model.lca().paramBindings().addAll(bindings);
+
+		var file = folder.newFile();
+		model.writeTo(file).orElseThrow();
+		var lca = SdModel.readFrom(file).orElseThrow().lca();
+		assertEquals(bindings, lca.paramBindings());
+		assertTrue(lca.systemBindings().isEmpty());
 	}
 
 	@Test

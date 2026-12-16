@@ -94,18 +94,17 @@ public class CoupledSimulator {
 		SimulationState state, SystemBinding sysLink
 	) {
 		var params = new ArrayList<ParameterRedef>();
-		for (var varLink : sysLink.varBindings()) {
-			var param = resolver.paramOf(sysLink, varLink);
-			if (param == null) {
-				return Res.error("Failed to resolve variable binding: " + varLink);
+		for (var param : resolver.paramsOf(sysLink)) {
+			var redef = param.redef().copy();
+			if (param.isBound()) {
+				var amount = amountOf(param.varId(), state);
+				if (amount.isError()) {
+					return amount.wrapError("Failed to resolve the binding of"
+						+ " parameter " + redef.name + " in: " + sysLink);
+				}
+				redef.value = amount.value();
 			}
-			var amount = amountOf(varLink.varId(), state);
-			if (amount.isError()) {
-				return amount.wrapError(
-					"Failed to resolve variable binding in: " + sysLink);
-			}
-			param.value = amount.value();
-			params.add(param);
+			params.add(redef);
 		}
 
 		var setup = setupOf(state, sysLink, params);

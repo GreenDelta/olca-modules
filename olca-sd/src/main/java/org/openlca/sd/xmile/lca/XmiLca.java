@@ -23,6 +23,9 @@ public class XmiLca {
 	@XmlElement(name = "impactMethod", namespace = XmiLca.NS)
 	private XmiEntityRef impactMethod;
 
+	@XmlElement(name = "paramBinding", namespace = XmiLca.NS)
+	private List<XmiVarBinding> paramBindings;
+
 	@XmlElement(name = "systemBinding", namespace = XmiLca.NS)
 	private List<XmiSystemBinding> systemBindings;
 
@@ -50,6 +53,13 @@ public class XmiLca {
 
 	public void setImpactMethod(XmiEntityRef impactMethod) {
 		this.impactMethod = impactMethod;
+	}
+
+	public List<XmiVarBinding> paramBindings() {
+		if (paramBindings == null) {
+			paramBindings = new ArrayList<>();
+		}
+		return paramBindings;
 	}
 
 	public List<XmiSystemBinding> systemBindings() {

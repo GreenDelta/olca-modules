@@ -97,7 +97,8 @@ public class VarRenamer {
 			if (oldName.equals(sb.amountVar())) {
 				sb.setAmountVar(newName);
 			}
-			var bindings = sb.varBindings();
+		}
+		for (var bindings : model.lca().allParamBindings()) {
 			for (int i = 0; i < bindings.size(); i++) {
 				var vb = bindings.get(i);
 				if (oldName.equals(vb.varId())) {

@@ -142,6 +142,13 @@ class XmileReader {
 			lca.impactMethod(refOf(extensions.impactMethod()));
 		}
 
+		for (var xvb : extensions.paramBindings()) {
+			var vb = varBindingOf(xvb);
+			if (vb != null) {
+				lca.paramBindings().add(vb);
+			}
+		}
+
 		for (var xsb : extensions.systemBindings()) {
 			var b = systemBindingOf(xsb);
 			if (b != null) {

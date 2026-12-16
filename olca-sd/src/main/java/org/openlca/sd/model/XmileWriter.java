@@ -289,6 +289,10 @@ class XmileWriter {
 			ex.setImpactMethod(xmiRefOf(lca.impactMethod()));
 		}
 
+		for (var vb : lca.paramBindings()) {
+			ex.paramBindings().add(xmiVarBindingOf(vb));
+		}
+
 		for (var b : lca.systemBindings()) {
 			var xsb = new XmiSystemBinding();
 			if (b.system() != null) {
@@ -302,19 +306,23 @@ class XmileWriter {
 				xsb.setAmountVar(b.amountVar().label());
 			}
 			for (var vb : b.varBindings()) {
-				var xvb = new XmiVarBinding();
-				if (vb.varId() != null) {
-					xvb.setVariable(vb.varId().label());
-				}
-				xvb.setParameter(vb.parameter());
-				if (vb.context() != null) {
-					xvb.setContext(xmiRefOf(vb.context()));
-				}
-				xsb.varBindings().add(xvb);
+				xsb.varBindings().add(xmiVarBindingOf(vb));
 			}
 			ex.systemBindings().add(xsb);
 		}
 		xmile.setLca(ex);
+	}
+
+	private XmiVarBinding xmiVarBindingOf(VarBinding vb) {
+		var xvb = new XmiVarBinding();
+		if (vb.varId() != null) {
+			xvb.setVariable(vb.varId().label());
+		}
+		xvb.setParameter(vb.parameter());
+		if (vb.context() != null) {
+			xvb.setContext(xmiRefOf(vb.context()));
+		}
+		return xvb;
 	}
 
 	private static XmiRect xmiRectOf(Rect view) {
