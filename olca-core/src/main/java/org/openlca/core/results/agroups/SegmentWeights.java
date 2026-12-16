@@ -18,6 +18,7 @@ import org.openlca.core.matrix.solvers.MatrixSolver;
 import org.openlca.core.model.ProductSystem;
 import org.openlca.core.results.LcaResult;
 import org.openlca.core.results.providers.ResultProvider;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /// Contains the weights `w[g, i]` with which the total intensities of the
@@ -42,19 +43,19 @@ import org.slf4j.LoggerFactory;
 /// of the core and the demand `f`, the weights are calculated as follows:
 ///
 /// ```
-/// K * y = f
+/// K * s = f
 /// K' = K, but with zeros in the rows of grouped providers, except for the diagonal
-/// t[g, i] = K[i, i] * y[i] if i is assigned to g, else 0
-/// K' * x[g] = t[g]
-/// w[g] = K * x[g]
+/// t[g, i] = K[i, i] * s[i] if i is assigned to g, else 0
+/// K' * s[g] = t[g]
+/// w[g] = K * s[g]
 /// ```
 ///
-/// `K'` only passes demands on to providers without a group, so that `x[g]` are
+/// `K'` only passes demands on to providers without a group, so that `s[g]` are
 /// the scaling factors of the segments of `g`, including all loops. The weights
 /// of all groups sum up to `f`, so that the results of the groups sum up to the
 /// total result.
 ///
-/// Note that the scaling factors `y` of the core need to be calculated from `K`
+/// Note that the scaling factors `s` of the core need to be calculated from `K`
 /// and cannot be taken from the result: links within libraries are not part of
 /// the links of the product system. Such deliveries stay in the group of the
 /// consumer, but they would be contained in the scaling factors of the result.
@@ -110,6 +111,8 @@ class SegmentWeights {
 
 	private static class Builder {
 
+		private final Logger log = LoggerFactory.getLogger(getClass());
+
 		private final ProductSystem system;
 		private final GroupMap groups;
 		private final ResultProvider result;
@@ -130,62 +133,66 @@ class SegmentWeights {
 		}
 
 		SegmentWeights build() {
+
+			// construct the core
 			var graph = reachableSubGraph();
 			var core = coreOf(graph);
 			int n = core.length;
-
-			var log = LoggerFactory.getLogger(getClass());
 			log.info("calculate analysis groups with a core matrix of size {}", n);
 
-			// build the matrices K and K'
-			var positions = new HashMap<Integer, Integer>();
+			// coreIdx: maps the matrix positions of the technology matrix to the
+			// respective positions of the core matrix
+			var coreIdx = new HashMap<Integer, Integer>();
 			for (int pos = 0; pos < n; pos++) {
-				positions.put(core[pos], pos);
+				coreIdx.put(core[pos], pos);
 			}
-			var matrix = new HashPointMatrix(n, n);
+
+			// construct the core matrix K and the segment matrix K'
+			var coreMatrix = new HashPointMatrix(n, n);
 			var segmentMatrix = new HashPointMatrix(n, n);
 			for (int row = 0; row < n; row++) {
-				int i = core[row];
-				double diag = result.techValueOf(i, i);
-				matrix.set(row, row, diag);
+				int provider = core[row];
+				double diag = result.techValueOf(provider, provider);
+				coreMatrix.set(row, row, diag);
 				segmentMatrix.set(row, row, diag);
-				boolean isGrouped = groupOf(i) != null;
-				for (int j : graph.get(i)) {
-					if (i == j)
+				boolean isGrouped = groupOf(provider) != null;
+
+				for (int process : graph.get(provider)) {
+					if (provider == process)
 						continue;
-					// all consumers of a core provider are also in the core
-					int col = positions.get(j);
-					double value = result.techValueOf(i, j);
-					matrix.set(row, col, value);
+					// all linked processes of a core provider are also in the core
+					int col = coreIdx.get(process);
+					double value = result.techValueOf(provider, process);
+					coreMatrix.set(row, col, value);
 					if (!isGrouped) {
 						segmentMatrix.set(row, col, value);
 					}
 				}
 			}
 
-			// calculate the scaling factors y of the core
+			// calculate the scaling factors s of the core
 			var f = new double[n];
-			f[positions.get(refIdx)] = demand;
-			var y = solve(matrix, List.of(f)).getFirst();
+			f[coreIdx.get(refIdx)] = demand;
+			var s = solve(coreMatrix, List.of(f)).getFirst();
 
-			// collect the deliveries t of the grouped providers
-			var deliveries = new LinkedHashMap<String, double[]>();
+			// collect the total requirements t of the grouped providers
+			var requirements = new LinkedHashMap<String, double[]>();
 			var grouped = new ArrayList<Integer>();
 			for (int pos = 0; pos < n; pos++) {
 				var group = groupOf(core[pos]);
 				if (group == null)
 					continue;
 				grouped.add(pos);
-				deliveries.computeIfAbsent(group, _ -> new double[n])[pos]
-					= matrix.get(pos, pos) * y[pos];
+				requirements.computeIfAbsent(group, _ -> new double[n])[pos]
+					= coreMatrix.get(pos, pos) * s[pos];
 			}
 
 			// calculate the weights; they are zero for providers without a group
-			var segments = solve(segmentMatrix, deliveries.values());
+			var segments = solve(segmentMatrix, requirements.values());
 			var weights = new HashMap<String, double[]>();
 			int next = 0;
-			for (var group : deliveries.keySet()) {
-				var w = matrix.multiply(segments.get(next));
+			for (var group : requirements.keySet()) {
+				var w = coreMatrix.multiply(segments.get(next));
 				weights.put(group, grouped.stream()
 					.mapToDouble(pos -> w[pos])
 					.toArray());
