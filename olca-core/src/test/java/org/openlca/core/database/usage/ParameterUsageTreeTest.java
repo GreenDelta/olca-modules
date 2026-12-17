@@ -23,8 +23,13 @@ import org.openlca.core.model.FlowProperty;
 import org.openlca.core.model.ImpactCategory;
 import org.openlca.core.model.ImpactFactor;
 import org.openlca.core.model.Parameter;
+import org.openlca.core.model.ParameterRedef;
+import org.openlca.core.model.ParameterRedefSet;
 import org.openlca.core.model.ParameterScope;
 import org.openlca.core.model.Process;
+import org.openlca.core.model.ProductSystem;
+import org.openlca.core.model.Project;
+import org.openlca.core.model.ProjectVariant;
 import org.openlca.core.model.RootEntity;
 import org.openlca.core.model.UnitGroup;
 import org.openlca.core.model.descriptors.Descriptor;
@@ -164,7 +169,7 @@ public class ParameterUsageTreeTest {
 				.param("param", 42)
 				.get();
 		var tree = ParameterUsageTree.of(
-				process.parameters.get(0),
+				process.parameters.getFirst(),
 				Descriptor.of(process),
 				db);
 		assertTrue(tree.isEmpty());
@@ -204,7 +209,7 @@ public class ParameterUsageTreeTest {
 		var alloc = find(globalTree, process.name, "*");
 		assertNull(alloc);
 
-		var local = process.parameters.get(0);
+		var local = process.parameters.getFirst();
 		var localTree = ParameterUsageTree.of(
 				local, Descriptor.of(process), db);
 		alloc = find(localTree, process.name, "*");
@@ -230,7 +235,7 @@ public class ParameterUsageTreeTest {
 				.findAny()
 				.orElseThrow();
 		assertEquals(1, root.childs.size());
-		var child = root.childs.get(0);
+		var child = root.childs.getFirst();
 		assertEquals(Descriptor.of(p), child.model);
 
 		db.delete(process, p, param, mass, units);
@@ -269,6 +274,53 @@ public class ParameterUsageTreeTest {
 		db.delete(global, impact, flow);
 	}
 
+	@Test
+	public void testRedefsInParameterSets() {
+		var global = db.insert(Parameter.global("param", 42));
+		var system = new ProductSystem();
+		system.name = "system";
+		system.parameterSets.add(ParameterRedefSet.of(
+				"set 1", ParameterRedef.of(global, 1)));
+		system.parameterSets.add(ParameterRedefSet.of(
+				"set 2", ParameterRedef.of(global, 2)));
+		db.insert(system);
+
+		for (var tree : List.of(
+				ParameterUsageTree.of(global, db),
+				ParameterUsageTree.of("param", db))) {
+			checkRedefs(find(tree, "system"));
+		}
+		db.delete(system, global);
+	}
+
+	@Test
+	public void testRedefsInProjectVariants() {
+		var global = db.insert(Parameter.global("param", 42));
+		var project = new Project();
+		project.name = "project";
+		for (int i = 1; i <= 2; i++) {
+			var variant = new ProjectVariant();
+			variant.name = "set " + i;
+			variant.parameterRedefs.add(ParameterRedef.of(global, i));
+			project.variants.add(variant);
+		}
+		db.insert(project);
+
+		checkRedefs(find(ParameterUsageTree.of(global, db), "project"));
+		db.delete(project, global);
+	}
+
+	private void checkRedefs(Node root) {
+		assertNotNull(root);
+		assertEquals(2, root.childs.size());
+		for (int i = 1; i <= 2; i++) {
+			var node = root.childs.get(i - 1);
+			assertEquals("set " + i, node.name);
+			assertEquals(UsageType.REDEFINITION, node.usageType);
+			assertEquals("param := " + i + ".0", node.usage);
+			assertTrue(node.childs.isEmpty());
+		}
+	}
 
 	private Node find(ParameterUsageTree tree, String... names) {
 		var stream = tree.nodes.stream();

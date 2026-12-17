@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.function.Supplier;
 
 import org.openlca.commons.Strings;
 import org.openlca.core.database.EntityCache;
@@ -66,8 +65,8 @@ public class ParameterUsageTree {
 	public static ParameterUsageTree of(
 		Parameter param, RootDescriptor owner, IDatabase db) {
 		if (param == null
-				|| Strings.isBlank(param.name)
-				|| db == null)
+			|| Strings.isBlank(param.name)
+			|| db == null)
 			return empty();
 		return new Search(param, owner, db).doIt();
 	}
@@ -116,20 +115,11 @@ public class ParameterUsageTree {
 			return this;
 		}
 
-		private Node add(Node child) {
+		private void add(Node child) {
 			if (child == null)
-				return null;
+				return;
 			child.parent = this;
 			childs.add(child);
-			return this;
-		}
-
-		private Node addIfAbsent(long id, Supplier<Node> fn) {
-			for (var child : childs) {
-				if (child.id == id)
-					return child;
-			}
-			return add(fn.get());
 		}
 
 		public Node root() {
@@ -150,7 +140,7 @@ public class ParameterUsageTree {
 			int o2 = typeOrder(other.model.type);
 			if (o1 == o2)
 				return Strings.compareIgnoreCase(
-						this.name, other.name);
+					this.name, other.name);
 			return o1 - o2;
 		}
 
@@ -240,17 +230,17 @@ public class ParameterUsageTree {
 
 		private void exchanges() {
 			String sql = "SELECT f_owner, f_flow, resulting_amount_formula,"
-					+ " cost_formula FROM tbl_exchanges "
-					+ " WHERE resulting_amount_formula IS NOT NULL"
-					+ " OR cost_formula IS NOT NULL";
+				+ " cost_formula FROM tbl_exchanges "
+				+ " WHERE resulting_amount_formula IS NOT NULL"
+				+ " OR cost_formula IS NOT NULL";
 			NativeSql.on(db).query(sql, r -> {
 				var amountFormula = r.getString(3);
 				var costFormula = r.getString(4);
 				var formula = Formula.contains(amountFormula, name)
-						? amountFormula
-						: Formula.contains(costFormula, name)
-							? costFormula
-							: null;
+					? amountFormula
+					: Formula.contains(costFormula, name)
+					? costFormula
+					: null;
 				if (formula == null)
 					return true;
 				long ownerID = r.getLong(1);
@@ -267,7 +257,7 @@ public class ParameterUsageTree {
 
 		private void allocationFactors() {
 			var sql = "SELECT id, f_process, formula FROM " +
-					"tbl_allocation_factors WHERE formula IS NOT NULL";
+				"tbl_allocation_factors WHERE formula IS NOT NULL";
 			NativeSql.on(db).query(sql, r -> {
 				var formula = r.getString(3);
 				if (!Formula.contains(formula, name))
@@ -279,7 +269,7 @@ public class ParameterUsageTree {
 				if (root == null)
 					return true;
 				var child = new Node(r.getLong(1), "allocation factor")
-						.of(UsageType.FORMULA, formula);
+					.of(UsageType.FORMULA, formula);
 				root.add(child);
 				return true;
 			});
@@ -287,12 +277,12 @@ public class ParameterUsageTree {
 
 		private void impacts() {
 			String sql = "SELECT cat.id AS category," +
-					"  fac.f_flow AS flow," +
-					"  fac.formula AS FORMULA" +
-					"  FROM tbl_impact_factors fac" +
-					"  INNER JOIN tbl_impact_categories cat" +
-					"  ON fac.f_impact_category = cat.id" +
-					"  WHERE fac.formula IS NOT NULL";
+				"  fac.f_flow AS flow," +
+				"  fac.formula AS FORMULA" +
+				"  FROM tbl_impact_factors fac" +
+				"  INNER JOIN tbl_impact_categories cat" +
+				"  ON fac.f_impact_category = cat.id" +
+				"  WHERE fac.formula IS NOT NULL";
 			NativeSql.on(db).query(sql, r -> {
 				String formula = r.getString(3);
 				if (!Formula.contains(formula, name))
@@ -340,11 +330,11 @@ public class ParameterUsageTree {
 				for (var p : new ParameterDao(db).getAll()) {
 					long ownerID = owners.get(p.id);
 					if (ownerID != owner.id
-							|| p.isInputParameter
-							|| !Formula.contains(p.formula, name))
+						|| p.isInputParameter
+						|| !Formula.contains(p.formula, name))
 						continue;
-					roots.computeIfAbsent(owner.id, id -> new Node(owner))
-							.add(new Node(p).of(UsageType.FORMULA, p.formula));
+					roots.computeIfAbsent(owner.id, _ -> new Node(owner))
+						.add(new Node(p).of(UsageType.FORMULA, p.formula));
 				}
 				return;
 			}
@@ -356,7 +346,7 @@ public class ParameterUsageTree {
 				for (var p : new ParameterDao(db).getAll()) {
 					long ownerID = owners.get(p.id);
 					if (hasLocalDef.contains(ownerID)
-							|| !Formula.contains(p.formula, name))
+						|| !Formula.contains(p.formula, name))
 						continue;
 					var node = new Node(p).of(UsageType.FORMULA, p.formula);
 					var root = parent(p, ownerID);
@@ -373,14 +363,14 @@ public class ParameterUsageTree {
 			for (var p : new ParameterDao(db).getAll()) {
 				var nameMatch = Formula.contains(p.name, name);
 				var formulaMatch = !nameMatch
-						&& !p.isInputParameter
-						&& Formula.contains(p.formula, name);
+					&& !p.isInputParameter
+					&& Formula.contains(p.formula, name);
 				if (!nameMatch && !formulaMatch)
 					continue;
 
 				var node = nameMatch
-						? new Node(p).of(UsageType.DEFINITION, p.name)
-						: new Node(p).of(UsageType.FORMULA, p.formula);
+					? new Node(p).of(UsageType.DEFINITION, p.name)
+					: new Node(p).of(UsageType.FORMULA, p.formula);
 				var root = parent(p, owners.get(p.id));
 				if (root != null) {
 					root.add(node);
@@ -397,12 +387,8 @@ public class ParameterUsageTree {
 						if (!matches(redef))
 							continue;
 						var root = roots.computeIfAbsent(
-								system.id, _i -> new Node(system));
-						var inner = root.addIfAbsent(
-								paramset.id, () -> new Node(paramset.id, paramset.name));
-						var leaf = new Node(redef.id, redef.name)
-								.of(UsageType.REDEFINITION, redef.name);
-						inner.add(leaf);
+							system.id, _ -> new Node(system));
+						root.add(redefOf(paramset.name, redef));
 					}
 				}
 			}
@@ -415,15 +401,18 @@ public class ParameterUsageTree {
 						if (!matches(redef))
 							continue;
 						var root = roots.computeIfAbsent(
-								project.id, _i -> new Node(project));
-						var inner = root.addIfAbsent(
-								variant.id, () -> new Node(variant.id, variant.name));
-						var leaf = new Node(redef.id, redef.name)
-								.of(UsageType.REDEFINITION, redef.name);
-						inner.add(leaf);
+							project.id, _ -> new Node(project));
+						root.add(redefOf(variant.name, redef));
 					}
 				}
 			}
+		}
+
+		/// Creates a node for a redefinition in a parameter set or project
+		/// variant with the given name.
+		private Node redefOf(String setName, ParameterRedef redef) {
+			return new Node(redef.id, setName).of(
+				UsageType.REDEFINITION, redef.name + " := " + redef.value);
 		}
 
 		private boolean matches(ParameterRedef redef) {
@@ -431,7 +420,7 @@ public class ParameterUsageTree {
 				return false;
 			if (owner != null)
 				return redef.contextId != null
-						&& redef.contextId == owner.id;
+					&& redef.contextId == owner.id;
 			if (param != null)
 				return redef.contextId == null;
 			return true;
@@ -439,8 +428,8 @@ public class ParameterUsageTree {
 
 		private Node root(long id, Class<? extends RootDescriptor> clazz) {
 			if (owner != null && owner.id == id)
-				return roots.computeIfAbsent(id, _id -> new Node(owner));
-			return roots.computeIfAbsent(id, _id -> {
+				return roots.computeIfAbsent(id, _ -> new Node(owner));
+			return roots.computeIfAbsent(id, _ -> {
 				var model = cache.get(clazz, id);
 				if (model == null)
 					return null;
