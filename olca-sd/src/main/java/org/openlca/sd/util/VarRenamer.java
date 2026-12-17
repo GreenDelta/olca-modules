@@ -9,6 +9,7 @@ import org.antlr.v4.runtime.tree.ParseTreeWalker;
 import org.antlr.v4.runtime.tree.TerminalNode;
 import org.openlca.commons.Res;
 import org.openlca.commons.Strings;
+import org.openlca.sd.eqn.EqnSyntax;
 import org.openlca.sd.eqn.generated.EqnBaseListener;
 import org.openlca.sd.eqn.generated.EqnParser;
 import org.openlca.sd.eqn.generated.EqnParser.ArrayAccessContext;
@@ -96,7 +97,8 @@ public class VarRenamer {
 			if (oldName.equals(sb.amountVar())) {
 				sb.setAmountVar(newName);
 			}
-			var bindings = sb.varBindings();
+		}
+		for (var bindings : model.lca().allParamBindings()) {
 			for (int i = 0; i < bindings.size(); i++) {
 				var vb = bindings.get(i);
 				if (oldName.equals(vb.varId())) {
@@ -181,11 +183,12 @@ public class VarRenamer {
 			return eqn;
 		}
 
+		var name = EqnSyntax.nameOf(newName);
 		var buffer = new StringBuilder();
 		int pos = 0;
 		for (var p : positions) {
 			buffer.append(eqn, pos, p.start);
-			buffer.append(newName.value());
+			buffer.append(name);
 			pos = p.end;
 		}
 		buffer.append(eqn, pos, eqn.length());

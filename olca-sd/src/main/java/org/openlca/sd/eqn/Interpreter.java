@@ -2,7 +2,6 @@ package org.openlca.sd.eqn;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Consumer;
 
 import org.antlr.v4.runtime.CharStreams;
@@ -37,12 +36,10 @@ public class Interpreter {
 	}
 
 	public Res<Cell> eval(String expression) {
-		if (Id.isNil(expression))
-			return Res.error("empty expression provided");
-		var lexer = new EqnLexer(CharStreams.fromString(expression));
-		var tokens = new CommonTokenStream(lexer);
-		var parser = new EqnParser(tokens);
-		return new EvalVisitor(ctx).visit(parser.eqn());
+		var tree = EqnSyntax.parse(expression);
+		return tree.isError()
+			? tree.castError()
+			: new EvalVisitor(ctx).visit(tree.value());
 	}
 
 	public static Res<List<Id>> varsOf(String expression) {
@@ -50,15 +47,8 @@ public class Interpreter {
 			return Res.error("provided expression is empty");
 
 		// predefined no-parameter functions that are not variables
-		var fns = Set.of(
-			Id.of("INF"),
-			Id.of("PI"),
-			Id.of("DT"),
-			Id.of("STARTTIME"),
-			Id.of("STOPTIME"),
-			Id.of("TIME"),
-			Id.of("SELF")
-		);
+		var fns = new HashSet<>(EqnSyntax.constants());
+		fns.add(Id.of("SELF"));
 
 		try {
 			var lexer = new EqnLexer(CharStreams.fromString(expression));

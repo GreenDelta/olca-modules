@@ -56,8 +56,4 @@ record GroupMap(String top, Map<Long, String> map) {
 	boolean isEmpty() {
 		return map.isEmpty();
 	}
-
-	boolean isGrouped(long pid) {
-		return map.get(pid) != null;
-	}
 }

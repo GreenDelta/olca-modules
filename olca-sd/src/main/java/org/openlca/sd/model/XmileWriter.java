@@ -1,7 +1,6 @@
 package org.openlca.sd.model;
 
 import org.openlca.commons.Strings;
-import org.openlca.sd.model.cells.BoolCell;
 import org.openlca.sd.model.cells.Cell;
 import org.openlca.sd.model.cells.EmptyCell;
 import org.openlca.sd.model.cells.EqnCell;
@@ -169,7 +168,6 @@ class XmileWriter {
 
 	private void fillVariable(XmiEvaluatable x, Cell cell) {
 		switch (cell) {
-			case BoolCell(boolean b) -> x.setEqn(Boolean.toString(b));
 			case EmptyCell ignore -> {
 			}
 			case EqnCell(String eqn) -> x.setEqn(eqn);
@@ -217,7 +215,6 @@ class XmileWriter {
 
 	private void fillElement(XmiElement x, Cell cell) {
 		switch (cell) {
-			case BoolCell(boolean b) -> x.setEqn(Boolean.toString(b));
 			case EmptyCell ignore -> {
 			}
 			case EqnCell(String eqn) -> x.setEqn(eqn);
@@ -282,12 +279,18 @@ class XmileWriter {
 
 	private void putExtensions(Xmile xmile) {
 		var lca = model.lca();
-		if (lca.impactMethod() == null && lca.systemBindings().isEmpty())
+		if (lca.isEmpty())
 			return;
 
 		var ex = new XmiLca();
+		ex.setRegionalized(lca.withRegionalization());
+		ex.setCosts(lca.withCosts());
 		if (lca.impactMethod() != null) {
 			ex.setImpactMethod(xmiRefOf(lca.impactMethod()));
+		}
+
+		for (var vb : lca.paramBindings()) {
+			ex.paramBindings().add(xmiVarBindingOf(vb));
 		}
 
 		for (var b : lca.systemBindings()) {
@@ -303,19 +306,23 @@ class XmileWriter {
 				xsb.setAmountVar(b.amountVar().label());
 			}
 			for (var vb : b.varBindings()) {
-				var xvb = new XmiVarBinding();
-				if (vb.varId() != null) {
-					xvb.setVariable(vb.varId().label());
-				}
-				xvb.setParameter(vb.parameter());
-				if (vb.context() != null) {
-					xvb.setContext(xmiRefOf(vb.context()));
-				}
-				xsb.varBindings().add(xvb);
+				xsb.varBindings().add(xmiVarBindingOf(vb));
 			}
 			ex.systemBindings().add(xsb);
 		}
 		xmile.setLca(ex);
+	}
+
+	private XmiVarBinding xmiVarBindingOf(VarBinding vb) {
+		var xvb = new XmiVarBinding();
+		if (vb.varId() != null) {
+			xvb.setVariable(vb.varId().label());
+		}
+		xvb.setParameter(vb.parameter());
+		if (vb.context() != null) {
+			xvb.setContext(xmiRefOf(vb.context()));
+		}
+		return xvb;
 	}
 
 	private static XmiRect xmiRectOf(Rect view) {

@@ -38,7 +38,8 @@ public class CoupledSimulator {
 	}
 
 	public static Res<CoupledSimulator> of(
-		SdModel model, IDatabase db, SystemCalculator calculator) {
+		SdModel model, IDatabase db, SystemCalculator calculator
+	) {
 		var sim = Simulator.of(model);
 		if (sim.isError())
 			return sim.wrapError("failed to create simulator");
@@ -57,7 +58,8 @@ public class CoupledSimulator {
 
 	public void run(Progress progress) {
 		for (var simState : simulator) {
-			if (progress.isCanceled()) break;
+			if (progress.isCanceled())
+				break;
 			if (simState.isError()) {
 				error = simState.wrapError("Simulation error");
 				break;
@@ -77,6 +79,8 @@ public class CoupledSimulator {
 	private Res<List<LcaResult>> calculateSystems(
 		SimulationState state, Progress progress
 	) {
+		if (resolver.skipSystems())
+			return Res.ok(List.of());
 		var results = new ArrayList<LcaResult>();
 		for (var sysLink : model.lca().systemBindings()) {
 			if (progress.isCanceled())
@@ -90,22 +94,22 @@ public class CoupledSimulator {
 		return Res.ok(results);
 	}
 
+	/// Calculates a product system in the current simulation state.
 	private Res<LcaResult> calculateSystem(
 		SimulationState state, SystemBinding sysLink
 	) {
 		var params = new ArrayList<ParameterRedef>();
-		for (var varLink : sysLink.varBindings()) {
-			var param = resolver.paramOf(sysLink, varLink);
-			if (param == null) {
-				return Res.error("Failed to resolve variable binding: " + varLink);
+		for (var param : resolver.paramsOf(sysLink)) {
+			var redef = param.redef().copy();
+			if (param.isBound()) {
+				var amount = amountOf(param.varId(), state);
+				if (amount.isError()) {
+					return amount.wrapError("Failed to resolve the binding of"
+						+ " parameter " + redef.name + " in: " + sysLink);
+				}
+				redef.value = amount.value();
 			}
-			var amount = amountOf(varLink.varId(), state);
-			if (amount.isError()) {
-				return amount.wrapError(
-					"Failed to resolve variable binding in: " + sysLink);
-			}
-			param.value = amount.value();
-			params.add(param);
+			params.add(redef);
 		}
 
 		var setup = setupOf(state, sysLink, params);
@@ -121,6 +125,8 @@ public class CoupledSimulator {
 		}
 	}
 
+	/// Constructs a calculation setup for the current simulation state, system
+	/// link and parameter values.
 	private Res<CalculationSetup> setupOf(
 		SimulationState state, SystemBinding sysLink, List<ParameterRedef> params
 	) {
@@ -142,16 +148,18 @@ public class CoupledSimulator {
 		var setup = CalculationSetup.of(system)
 			.withParameters(params)
 			.withAllocation(sysLink.allocation())
+			.withRegionalization(model.lca().withRegionalization())
+			.withCosts(model.lca().withCosts())
 			.withAmount(amount)
 			.withImpactMethod(resolver.impactMethod());
 		return Res.ok(setup);
 	}
 
+	/// Get the amount of the given variable from the current simulation state.
 	private Res<Double> amountOf(Id variable, SimulationState state) {
 		var cell = state.valueOf(variable).orElse(null);
-		if (cell == null) {
+		if (cell == null)
 			return Res.error("Variable not found: " + variable);
-		}
 		return cell instanceof NumCell(double num)
 			? Res.ok(num)
 			: Res.error("Variable does not evaluate to a number: " + variable);

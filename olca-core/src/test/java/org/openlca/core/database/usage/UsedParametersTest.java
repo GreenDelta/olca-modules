@@ -1,9 +1,12 @@
 package org.openlca.core.database.usage;
 
+import static org.junit.Assert.*;
+
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
-import org.junit.Assert;
+import org.jspecify.annotations.NonNull;
 import org.junit.Test;
 import org.openlca.core.Tests;
 import org.openlca.core.database.IDatabase;
@@ -17,8 +20,6 @@ import org.openlca.core.model.ParameterScope;
 import org.openlca.core.model.Process;
 import org.openlca.core.model.ProductSystem;
 import org.openlca.core.model.descriptors.Descriptor;
-
-import com.google.common.base.Objects;
 
 public class UsedParametersTest {
 
@@ -41,9 +42,9 @@ public class UsedParametersTest {
 		system = db.insert(system);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(system));
-		Assert.assertTrue(contains(used, "a"));
-		Assert.assertTrue(contains(used, "b"));
-		Assert.assertEquals(2, used.size());
+		assertTrue(contains(used, "a"));
+		assertTrue(contains(used, "b"));
+		assertEquals(2, used.size());
 	}
 
 	@Test
@@ -63,9 +64,9 @@ public class UsedParametersTest {
 		system = db.insert(system);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(system));
-		Assert.assertTrue(contains(used, "a"));
-		Assert.assertTrue(contains(used, "b"));
-		Assert.assertEquals(2, used.size());
+		assertTrue(contains(used, "a"));
+		assertTrue(contains(used, "b"));
+		assertEquals(2, used.size());
 	}
 
 	@Test
@@ -86,8 +87,8 @@ public class UsedParametersTest {
 		system = db.insert(system);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(system));
-		Assert.assertFalse(contains(used, "x"));
-		Assert.assertEquals(0, used.size());
+		assertFalse(contains(used, "x"));
+		assertEquals(0, used.size());
 	}
 
 	@Test
@@ -105,8 +106,8 @@ public class UsedParametersTest {
 		system = db.insert(system);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(system));
-		Assert.assertTrue(contains(used, "c"));
-		Assert.assertEquals(1, used.size());
+		assertTrue(contains(used, "c"));
+		assertEquals(1, used.size());
 	}
 
 	@Test
@@ -126,8 +127,8 @@ public class UsedParametersTest {
 		system = db.insert(system);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(system));
-		Assert.assertTrue(contains(used, "af"));
-		Assert.assertEquals(1, used.size());
+		assertTrue(contains(used, "af"));
+		assertEquals(1, used.size());
 	}
 
 	@Test
@@ -143,7 +144,7 @@ public class UsedParametersTest {
 		system = db.insert(system);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(system));
-		Assert.assertEquals(0, used.size());
+		assertEquals(0, used.size());
 	}
 
 	@Test
@@ -162,8 +163,8 @@ public class UsedParametersTest {
 		system = db.insert(system);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(system));
-		Assert.assertFalse(contains(used, "x"));
-		Assert.assertEquals(0, used.size());
+		assertFalse(contains(used, "x"));
+		assertEquals(0, used.size());
 	}
 
 	@Test
@@ -222,20 +223,20 @@ public class UsedParametersTest {
 		ps2 = db.insert(ps2);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(ps1));
-		Assert.assertTrue(contains(used, "g1"));
-		Assert.assertTrue(contains(used, "g4"));
-		Assert.assertEquals(2, used.size());
+		assertTrue(contains(used, "g1"));
+		assertTrue(contains(used, "g4"));
+		assertEquals(2, used.size());
 
 		used = UsedParameters.ofSystem(db, Descriptor.of(ps2));
-		Assert.assertTrue(contains(used, "g2"));
-		Assert.assertTrue(contains(used, "g3"));
-		Assert.assertTrue(contains(used, "g7"));
-		Assert.assertTrue(contains(used, "g8"));
-		Assert.assertTrue(contains(used, "p1", ModelType.PROCESS, p3.id));
-		Assert.assertTrue(contains(used, "p1", ModelType.PROCESS, p4.id));
-		Assert.assertTrue(contains(used, "p2", ModelType.PROCESS, p4.id));
-		Assert.assertTrue(contains(used, "g6", ModelType.PROCESS, p4.id));
-		Assert.assertEquals(8, used.size());
+		assertTrue(contains(used, "g2"));
+		assertTrue(contains(used, "g3"));
+		assertTrue(contains(used, "g7"));
+		assertTrue(contains(used, "g8"));
+		assertTrue(contains(used, "p1", ModelType.PROCESS, p3.id));
+		assertTrue(contains(used, "p1", ModelType.PROCESS, p4.id));
+		assertTrue(contains(used, "p2", ModelType.PROCESS, p4.id));
+		assertTrue(contains(used, "g6", ModelType.PROCESS, p4.id));
+		assertEquals(8, used.size());
 	}
 
 	@Test
@@ -268,7 +269,7 @@ public class UsedParametersTest {
 		redefs.name = "set1";
 		redefs.parameters.add(ParameterRedef.of(g1, 3));
 		redefs.parameters.add(ParameterRedef.of(p, p3, 3));
-		
+
 		var ps = new ProductSystem();
 		ps.processes.add(p1.id);
 		ps.processes.add(p2.id);
@@ -277,66 +278,66 @@ public class UsedParametersTest {
 		ps = db.insert(ps);
 
 		var used = UsedParameters.ofSystem(db, Descriptor.of(ps));
-		Assert.assertTrue(contains(used, "g1"));
-		Assert.assertTrue(contains(used, "g2"));
-		Assert.assertTrue(contains(used, "p1", ModelType.PROCESS, p3.id));
-		Assert.assertEquals(3, used.size());
-		var redefG1 = find(used, "g1", null);
-		Assert.assertEquals(2d, redefG1.value, 0);
-		var redefG2 = find(used, "g2", null);
-		Assert.assertEquals(2d, redefG2.value, 0);
-		var redefP1 = find(used, "p1", p3.id);
-		Assert.assertEquals(2d, redefP1.value, 0);
+		assertTrue(contains(used, "g1"));
+		assertTrue(contains(used, "g2"));
+		assertTrue(contains(used, "p1", ModelType.PROCESS, p3.id));
+		assertEquals(3, used.size());
+		var redefG1 = get(used, "g1", null);
+		assertEquals(2d, redefG1.value, 0);
+		var redefG2 = get(used, "g2", null);
+		assertEquals(2d, redefG2.value, 0);
+		var redefP1 = get(used, "p1", p3.id);
+		assertEquals(2d, redefP1.value, 0);
 
 		used = UsedParameters.ofSystem(db, Descriptor.of(ps), redefs.name);
-		Assert.assertTrue(contains(used, "g1"));
-		Assert.assertTrue(contains(used, "g2"));
-		Assert.assertTrue(contains(used, "p1", ModelType.PROCESS, p3.id));
-		Assert.assertEquals(3, used.size());
-		redefG1 = find(used, "g1", null);
-		Assert.assertEquals(3d, redefG1.value, 0);
-		redefG2 = find(used, "g2", null);
-		Assert.assertEquals(2d, redefG2.value, 0);
-		redefP1 = find(used, "p1", p3.id);
-		Assert.assertEquals(3d, redefP1.value, 0);
-}
+		assertTrue(contains(used, "g1"));
+		assertTrue(contains(used, "g2"));
+		assertTrue(contains(used, "p1", ModelType.PROCESS, p3.id));
+		assertEquals(3, used.size());
+		redefG1 = get(used, "g1", null);
+		assertEquals(3d, redefG1.value, 0);
+		redefG2 = get(used, "g2", null);
+		assertEquals(2d, redefG2.value, 0);
+		redefP1 = get(used, "p1", p3.id);
+		assertEquals(3d, redefP1.value, 0);
+	}
 
-	private ParameterRedef find(
-			List<ParameterRedef> redefs,
-			String name,
-			Long contextId) {
+	@NonNull
+	private ParameterRedef get(
+		List<ParameterRedef> redefs, String name, Long contextId
+	) {
 		for (var redef : redefs) {
 			if (!redef.name.equals(name))
 				continue;
-			if (contextId != redef.contextId)
+			if (!Objects.equals(contextId, redef.contextId))
 				continue;
 			var contextType = contextId != null
-					? ModelType.PROCESS
-					: null;
+				? ModelType.PROCESS
+				: null;
 			if (redef.contextType != contextType)
 				continue;
 			return redef;
 		}
-		return null;
+		throw new AssertionError("Failed to find parameter redef: " + name);
 	}
 
 	private boolean contains(
-			List<ParameterRedef> redefs,
-			String name) {
+		List<ParameterRedef> redefs,
+		String name) {
 		return contains(redefs, name, null, null);
 	}
 
 	private boolean contains(
-			List<ParameterRedef> redefs,
-			String name,
-			ModelType contextType,
-			Long contextId) {
+		List<ParameterRedef> redefs,
+		String name,
+		ModelType contextType,
+		Long contextId) {
 		for (var redef : redefs) {
 			if (!redef.name.equals(name))
 				continue;
 			if (redef.contextType != contextType)
 				continue;
-			if (!Objects.equal(redef.contextId, contextId))
+			if (!com.google.common.base.Objects.equal(redef.contextId, contextId))
 				continue;
 			return true;
 		}
@@ -344,9 +345,8 @@ public class UsedParametersTest {
 	}
 
 	private Parameter parameter(
-			ParameterScope scope,
-			String name,
-			double value) {
+		ParameterScope scope, String name, double value
+	) {
 		var p = new Parameter();
 		p.name = name;
 		p.value = value;
@@ -359,9 +359,8 @@ public class UsedParametersTest {
 	}
 
 	private Parameter parameter(
-			ParameterScope scope,
-			String name,
-			String formula) {
+		ParameterScope scope, String name, String formula
+	) {
 		var p = new Parameter();
 		p.name = name;
 		p.formula = formula;

@@ -1,8 +1,10 @@
 package org.openlca.sd.eqn;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.openlca.sd.model.cells.Cell;
 import org.openlca.sd.eqn.func.Abs;
@@ -102,6 +104,15 @@ public class EvalContext {
 			funcs.put(func.name(), func);
 		}
 		return this;
+	}
+
+	/// Returns the names (including aliases) of all functions that can be used
+	/// in this context.
+	public Set<Id> funcNames() {
+		var names = new HashSet<>(funcs.keySet());
+		// this is directly handled in the evaluation
+		names.add(Id.of("INIT"));
+		return names;
 	}
 
 	public Optional<Func> getFunc(Id name) {

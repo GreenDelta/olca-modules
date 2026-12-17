@@ -15,7 +15,6 @@ import org.openlca.commons.Strings;
 import org.openlca.sd.eqn.SimulationState;
 import org.openlca.sd.eqn.Simulator;
 import org.openlca.sd.model.Tensor;
-import org.openlca.sd.model.cells.BoolCell;
 import org.openlca.sd.model.cells.Cell;
 import org.openlca.sd.model.cells.NumCell;
 import org.openlca.sd.model.cells.TensorCell;
@@ -125,7 +124,6 @@ public class CsvWriter {
 	private String strOf(Cell cell) {
 		return switch (cell) {
 			case NumCell(double num) -> Double.toString(num);
-			case BoolCell(boolean bool) -> Boolean.toString(bool);
 			case null, default -> "";
 		};
 	}

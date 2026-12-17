@@ -136,8 +136,17 @@ class XmileReader {
 			return;
 
 		var lca = model.lca();
+		lca.withRegionalization(extensions.isRegionalized());
+		lca.withCosts(extensions.hasCosts());
 		if (extensions.impactMethod() != null) {
 			lca.impactMethod(refOf(extensions.impactMethod()));
+		}
+
+		for (var xvb : extensions.paramBindings()) {
+			var vb = varBindingOf(xvb);
+			if (vb != null) {
+				lca.paramBindings().add(vb);
+			}
 		}
 
 		for (var xsb : extensions.systemBindings()) {

@@ -108,10 +108,7 @@ class EvalVisitor extends EqnBaseVisitor<Res<Cell>> {
 			var res = Eq.apply(cellA, cellB);
 			if (res.isError())
 				return res;
-			var resCell = res.value();
-			return resCell.isBoolCell()
-				? Res.ok(Cell.of(!resCell.asBool()))
-				: Res.error("does not evaluate to a boolean");
+			return Res.ok(Cell.of(!res.value().asBool()));
 		}
 
 		if (!cellA.isNumCell() || !cellB.isNumCell())
@@ -133,14 +130,14 @@ class EvalVisitor extends EqnBaseVisitor<Res<Cell>> {
 	@Override
 	public Res<Cell> visitNot(NotContext ctx) {
 		var cellRes = visit(ctx.eqn());
-		if (cellRes.isError()) return cellRes;
+		if (cellRes.isError())
+			return cellRes;
 
 		var cell = cellRes.value();
-		if (!cell.isBoolCell())
+		if (!cell.isNumCell())
 			return Res.error(
-				"NOT operator requires boolean operand, got: " + cell);
-		boolean value = cell.asBoolCell().value();
-		return Res.ok(Cell.of(!value));
+				"NOT operator requires a number as operand, got: " + cell);
+		return Res.ok(Cell.of(!cell.asBool()));
 	}
 
 	@Override
@@ -154,12 +151,12 @@ class EvalVisitor extends EqnBaseVisitor<Res<Cell>> {
 
 		var cellA = a.value();
 		var cellB = b.value();
-		if (!cellA.isBoolCell() || !cellB.isBoolCell())
+		if (!cellA.isNumCell() || !cellB.isNumCell())
 			return Res.error(
 				"operator not supported: : " + cellA + ctx.op.getText() + cellB);
 
-		boolean x = cellA.asBoolCell().value();
-		boolean y = cellB.asBoolCell().value();
+		boolean x = cellA.asBool();
+		boolean y = cellB.asBool();
 		return switch (ctx.op.getType()) {
 			case EqnParser.AND -> Res.ok(Cell.of(x && y));
 			case EqnParser.OR -> Res.ok(Cell.of(x || y));
@@ -175,11 +172,11 @@ class EvalVisitor extends EqnBaseVisitor<Res<Cell>> {
 			return condRes;
 
 		var cond = condRes.value();
-		if (!cond.isBoolCell())
+		if (!cond.isNumCell())
 			return Res.error(
-				"IF condition must be boolean, got: " + cond);
+				"IF condition must be a number, got: " + cond);
 
-		return cond.asBoolCell().value()
+		return cond.asBool()
 			? visit(ctx.eqn(1))
 			: visit(ctx.eqn(2));
 	}

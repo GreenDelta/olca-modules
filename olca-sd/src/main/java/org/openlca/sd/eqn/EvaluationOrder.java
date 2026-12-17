@@ -13,7 +13,6 @@ import org.openlca.sd.model.Id;
 import org.openlca.sd.model.LookupFunc;
 import org.openlca.sd.model.Tensor;
 import org.openlca.sd.model.Var;
-import org.openlca.sd.model.cells.BoolCell;
 import org.openlca.sd.model.cells.Cell;
 import org.openlca.sd.model.cells.EmptyCell;
 import org.openlca.sd.model.cells.EqnCell;
@@ -74,8 +73,6 @@ public class EvaluationOrder {
 
 			case NonNegativeCell(Cell inner) -> fillDeps(inner, ids);
 
-			case BoolCell(boolean ignore) -> {
-			}
 			case NumCell(double ignore) -> {
 			}
 			case LookupCell(LookupFunc ignore) -> {

@@ -280,8 +280,48 @@ public class EvalVisitorTest {
 		assertEquals(7.0, ev("IF 2 + 3 == 5 THEN 3 + 4 ELSE 5 + 6"), 1e-10);
 		assertEquals(11.0, ev("IF (2 + 3 != 5) THEN (3 + 4) ELSE (5 + 6)"), 1e-10);
 
-		assertThrows(Exception.class, () -> ev("IF 5 THEN 10 ELSE 20"));
-		assertThrows(Exception.class, () -> ev("IF (2 + 3) THEN 10 ELSE 20"));
+		// all non-zero values are true, while zero is false
+		assertEquals(10.0, ev("IF 5 THEN 10 ELSE 20"), 1e-10);
+		assertEquals(10.0, ev("IF (2 + 3) THEN 10 ELSE 20"), 1e-10);
+		assertEquals(10.0, ev("IF -0.5 THEN 10 ELSE 20"), 1e-10);
+		assertEquals(20.0, ev("IF 0 THEN 10 ELSE 20"), 1e-10);
+		assertEquals(20.0, ev("IF (3 - 3) THEN 10 ELSE 20"), 1e-10);
+	}
+
+	/// In XMILE, the relational, equality, and logical operators return 1 for
+	/// true and 0 for false. These are numbers with which you can calculate.
+	@Test
+	public void testLogicalValuesAreNumbers() {
+		assertEquals(1.0, ev("3 > 2"), 1e-10);
+		assertEquals(0.0, ev("3 < 2"), 1e-10);
+		assertEquals(1.0, ev("3 = 3"), 1e-10);
+		assertEquals(0.0, ev("3 <> 3"), 1e-10);
+
+		assertEquals(5.0, ev("(3 > 2) * 5"), 1e-10);
+		assertEquals(0.0, ev("(3 < 2) * 5"), 1e-10);
+		assertEquals(2.0, ev("(3 > 2) + (2 > 1)"), 1e-10);
+		assertEquals(-1.0, ev("-(3 > 2)"), 1e-10);
+		assertEquals(1.0, ev("MAX(3 > 2, 0)"), 1e-10);
+		assertTrue(evb("(3 > 2) = 1"));
+		assertTrue(evb("(3 < 2) = 0"));
+
+		// logical operators on numbers
+		assertEquals(1.0, ev("5 AND -2"), 1e-10);
+		assertEquals(0.0, ev("5 AND 0"), 1e-10);
+		assertEquals(1.0, ev("0 OR 0.1"), 1e-10);
+		assertEquals(0.0, ev("0 OR 0"), 1e-10);
+		assertEquals(0.0, ev("NOT 5"), 1e-10);
+		assertEquals(1.0, ev("NOT 0"), 1e-10);
+	}
+
+	@Test
+	public void testArraysAreNotLogicalValues() {
+		var tensor = Tensor.of(Dimension.of("dim", "a", "b"));
+		var ctx = new EvalContext()
+			.bind(new Auxil(Id.of("x"), Cell.of(tensor), ""));
+		for (var eqn : List.of("IF x THEN 1 ELSE 2", "NOT x", "x AND 1", "1 OR x")) {
+			assertTrue(eqn, Interpreter.of(ctx).eval(eqn).isError());
+		}
 	}
 
 	@Test
@@ -639,12 +679,28 @@ public class EvalVisitorTest {
 		assertEquals(7.0, ev("2 + 3 {* 4} + 2"), 1e-10); // the multiplication is commented out
 	}
 
+	@Test
+	public void testLogicalPrecedence() {
+		// AND binds stronger than OR
+		assertTrue(evb("2 > 1 OR 2 > 1 AND 2 < 1"));
+		assertTrue(evb("2 < 1 AND 2 < 1 OR 2 > 1"));
+		assertFalse(evb("(2 > 1 OR 2 > 1) AND 2 < 1"));
+
+		// relational operators bind stronger than equality operators
+		assertTrue(evb("3 > 2 = 3 > 1"));
+		assertTrue(evb("3 > 2 <> 3 < 1"));
+
+		// equality operators bind stronger than logical operators
+		assertTrue(evb("1 = 2 OR 2 = 2"));
+		assertFalse(evb("1 = 2 AND 2 = 2"));
+	}
+
 	private double ev(String eqn) {
 		return eval(eqn, new EvalContext()).asNum();
 	}
 
 	private boolean evb(String eqn) {
-		return eval(eqn, new EvalContext()).asBoolCell().value();
+		return eval(eqn, new EvalContext()).asBool();
 	}
 
 	private Cell eval(String eqn, EvalContext ctx) {

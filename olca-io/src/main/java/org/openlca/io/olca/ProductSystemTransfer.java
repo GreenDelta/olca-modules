@@ -28,22 +28,12 @@ final class ProductSystemTransfer implements EntityTransfer<ProductSystem> {
 			var copy = origin.copy();
 			SystemTransferUtil.swapQRef(ctx, origin, copy);
 			SystemTransferUtil.swapProcessLinks(ctx, origin, copy);
-			swapParameters(copy);
+			for (var set : copy.parameterSets) {
+				ctx.swapParameterContexts(set.parameters, copy);
+			}
 			swapAnalysisGroups(copy);
 			return copy;
 		});
-	}
-
-	private void swapParameters(ProductSystem copy) {
-		for (var set : copy.parameterSets) {
-			for (var p : set.parameters) {
-				if (p.contextId == null)
-					continue;
-				p.contextId = p.contextType == ModelType.IMPACT_CATEGORY
-						? seq.get(ModelType.IMPACT_CATEGORY, p.contextId)
-						: seq.get(ModelType.PROCESS, p.contextId);
-			}
-		}
 	}
 
 	private void swapAnalysisGroups(ProductSystem copy) {

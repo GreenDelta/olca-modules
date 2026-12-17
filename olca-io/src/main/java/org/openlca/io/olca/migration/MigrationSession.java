@@ -5,9 +5,11 @@ import java.util.Map;
 
 import org.openlca.commons.Res;
 import org.openlca.core.database.NativeSql;
+import org.openlca.core.model.ImpactMethod;
 import org.openlca.core.model.ModelType;
 import org.openlca.core.model.ProcessLink;
 import org.openlca.core.model.ProductSystem;
+import org.openlca.core.model.Project;
 import org.openlca.core.model.ProviderType;
 import org.openlca.core.model.Result;
 import org.openlca.io.olca.TransferContext;
@@ -83,6 +85,21 @@ record MigrationSession(
 				}
 			}
 			copy.analysisGroups.add(groupCopy);
+		}
+	}
+
+	/// Transfers the selected impact methods and the impact methods of the
+	/// selected projects.
+	void transferImpactMethods() {
+		for (var d : plan.entityCopies()) {
+			if (d.type == ModelType.IMPACT_METHOD) {
+				context.resolve(context.source().get(ImpactMethod.class, d.id));
+			} else if (d.type == ModelType.PROJECT) {
+				var project = context.source().get(Project.class, d.id);
+				if (project != null) {
+					context.resolve(project.impactMethod);
+				}
+			}
 		}
 	}
 

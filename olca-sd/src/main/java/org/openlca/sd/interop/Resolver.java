@@ -1,33 +1,29 @@
 package org.openlca.sd.interop;
 
 import org.openlca.commons.Res;
-import org.openlca.commons.Strings;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.model.ImpactMethod;
-import org.openlca.core.model.ParameterRedef;
 import org.openlca.core.model.ProductSystem;
 import org.openlca.core.model.RootEntity;
 import org.openlca.sd.model.EntityRef;
+import org.openlca.sd.model.LcaSetup;
 import org.openlca.sd.model.SdModel;
 import org.openlca.sd.model.SystemBinding;
-import org.openlca.sd.model.VarBinding;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 class Resolver {
 
+	private final LcaSetup lca;
 	private final ImpactMethod method;
-	private final Map<String, ProductSystem> systems;
-	private final Map<String, ParameterRedef> params;
+	private final Map<String, ProductSystem> systems = new HashMap<>();
+	private final Map<SystemBinding, List<SystemParam>> params = new HashMap<>();
 
-	private Resolver(
-		ImpactMethod method,
-		Map<String, ProductSystem> systems,
-		Map<String, ParameterRedef> params) {
+	private Resolver(LcaSetup lca, ImpactMethod method) {
+		this.lca = lca;
 		this.method = method;
-		this.systems = systems;
-		this.params = params;
 	}
 
 	static Res<Resolver> of(SdModel model, IDatabase db) {
@@ -43,9 +39,12 @@ class Resolver {
 			method = metRes.value();
 		}
 
+		var resolver = new Resolver(lca, method);
+		if (resolver.skipSystems())
+			return Res.ok(resolver);
+
 		// resolve system & parameter bindings
-		var systems = new HashMap<String, ProductSystem>();
-		var params = new HashMap<String, ParameterRedef>();
+		var paramResolver = new ParamResolver(db, lca, method);
 		for (var b : lca.systemBindings()) {
 			var ref = b.system();
 			if (ref == null) continue;
@@ -53,11 +52,12 @@ class Resolver {
 			if (sysRes.isError()) {
 				return sysRes.wrapError("Failed to load product system");
 			}
-			systems.put(ref.refId(), sysRes.value());
-			resolveParams(b, db, params);
+			var system = sysRes.value();
+			resolver.systems.put(ref.refId(), system);
+			resolver.params.put(b, paramResolver.paramsOf(b, system));
 		}
 
-		return Res.ok(new Resolver(method, systems, params));
+		return Res.ok(resolver);
 	}
 
 	private static <T extends RootEntity> Res<T> get(
@@ -74,49 +74,13 @@ class Resolver {
 		}
 	}
 
-	private static void resolveParams(
-		SystemBinding sysLink, IDatabase db, Map<String, ParameterRedef> params
-	) {
-		for (var v : sysLink.varBindings()) {
-			if (v.varId() == null || Strings.isBlank(v.parameter())) {
-				continue;
-			}
-			var param = new ParameterRedef();
-			param.name = v.parameter();
-			resolveParamContext(v.context(), param, db);
-			params.put(keyOf(sysLink, v), param);
-		}
+	/// Skips the product system calculations when there is no LCIA method
+	/// selected and no LCCs should be calculated. In that case, no other results
+	/// are used, and we can completely skip the system calculations.
+	boolean skipSystems() {
+		return !lca.withCosts()
+			&& (method == null || method.impactCategories.isEmpty());
 	}
-
-	private static void resolveParamContext(
-		EntityRef ctx, ParameterRedef param, IDatabase db
-	) {
-		if (ctx == null || ctx.type() == null) return;
-		var d = db.getDescriptor(ctx.type().getModelClass(), ctx.refId());
-		if (d != null) {
-			param.contextType = ctx.type();
-			param.contextId = d.id;
-		}
-	}
-
-	private static String keyOf(SystemBinding sysLink, VarBinding varLink) {
-		var key = "";
-		if (sysLink != null && sysLink.system() != null) {
-			key += norm(sysLink.system().refId());
-		}
-		if (varLink != null) {
-			key += "/" + norm(varLink.parameter());
-			if (varLink.context() != null) {
-				key += "/" + norm(varLink.context().refId());
-			}
-		}
-		return key;
-	}
-
-	private static String norm(String s) {
-		return s != null ? s.trim().toLowerCase() : "";
-	}
-
 
 	ImpactMethod impactMethod() {
 		return method;
@@ -128,11 +92,9 @@ class Resolver {
 			: null;
 	}
 
-	/// Returns a copy of the parameter redefinition if it can be resolved,
-	/// so that it can be directly used. Returns `null` if it cannot be
-	/// resolved.
-	ParameterRedef paramOf(SystemBinding sysLink, VarBinding varLink) {
-		var param = params.get(keyOf(sysLink, varLink));
-		return param != null ? param.copy() : null;
+	/// Returns the parameters that should be applied in the calculations of the
+	/// given product system.
+	List<SystemParam> paramsOf(SystemBinding sysLink) {
+		return params.getOrDefault(sysLink, List.of());
 	}
 }

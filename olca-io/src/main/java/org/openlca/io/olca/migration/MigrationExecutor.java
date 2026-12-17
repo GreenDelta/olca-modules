@@ -45,16 +45,24 @@ public class MigrationExecutor {
 		// database
 		session.transferProviderCopies();
 
+		// impact methods are transferred before the product systems, so that
+		// parameter redefinitions of impact categories can be mapped
+		session.transferImpactMethods();
+
 		// transfer the product systems
 		for (var origin : plan.systems()) {
 
 			var copy = origin.copy();
+			copy.category = ctx.resolve(origin.category);
 			copy.version += 1;
 			copy.lastChange = System.currentTimeMillis();
 			copy.processLinks.clear();
 			copy.analysisGroups.clear();
 			copy.processes.clear();
 			SystemTransferUtil.swapQRef(ctx, origin, copy);
+			for (var set : copy.parameterSets) {
+				ctx.swapParameterContexts(set.parameters, copy);
+			}
 
 			var linkIdx = new HashMap<Long, List<ProcessLink>>();
 			for (var link : origin.processLinks) {
