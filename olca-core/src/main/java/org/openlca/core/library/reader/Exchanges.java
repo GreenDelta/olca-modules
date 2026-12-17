@@ -11,6 +11,7 @@ import org.openlca.core.library.LibMatrix;
 import org.openlca.core.matrix.index.TechFlow;
 import org.openlca.core.matrix.index.TechIndex;
 import org.openlca.core.model.Exchange;
+import org.openlca.core.model.Flow;
 
 class Exchanges {
 
@@ -59,14 +60,30 @@ class Exchanges {
 			var flow = flowDao.getForId(product.flowId());
 			if (flow == null)
 				continue;
-			var exchange = val < 0
-				? Exchange.input(flow, Math.abs(val))
-				: Exchange.output(flow, val);
-			if (i != column) {
-				exchange.defaultProviderId = product.providerId();
-			}
-			exchanges.add(exchange);
+			exchanges.add(i == column
+				? referenceOf(product, flow, val)
+				: linkOf(product, flow, val));
 		}
+	}
+
+	/// Creates the reference flow of a process from the diagonal entry of the
+	/// technology matrix: a product output or waste input.
+	private Exchange referenceOf(TechFlow product, Flow flow, double val) {
+		return product.isWaste()
+			? Exchange.input(flow, Math.abs(val))
+			: Exchange.output(flow, Math.abs(val));
+	}
+
+	/// Creates a linked exchange from an off-diagonal entry of the technology
+	/// matrix. This is always a product input or waste output, independently of
+	/// the sign of the entry: a negative product input has a positive value in
+	/// the matrix, but it is not an output of the process.
+	private Exchange linkOf(TechFlow provider, Flow flow, double val) {
+		var exchange = provider.isWaste()
+			? Exchange.output(flow, val)
+			: Exchange.input(flow, -val);
+		exchange.defaultProviderId = provider.providerId();
+		return exchange;
 	}
 
 	private void addEnviFlows(List<Exchange> exchanges, int column) {
