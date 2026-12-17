@@ -37,21 +37,17 @@ final class ProjectTransfer implements EntityTransfer<Project> {
 				}
 			}
 			for (var variant : copy.variants) {
-				swapRefsOf(variant);
+				swapRefsOf(variant, copy);
 			}
 			return copy;
 		});
 	}
 
-	private void swapRefsOf(ProjectVariant variant) {
+	private void swapRefsOf(ProjectVariant variant, Project project) {
 		variant.productSystem = ctx.resolve(variant.productSystem);
 		swapPropertyOf(variant);
 		variant.unit = ctx.mapUnit(variant.flowPropertyFactor, variant.unit);
-		for (var param : variant.parameterRedefs) {
-			if (param.contextId == null)
-				continue;
-			param.contextId = ctx.seq().get(param.contextType, param.contextId);
-		}
+		ctx.swapParameterContexts(variant.parameterRedefs, project);
 	}
 
 	private void swapPropertyOf(ProjectVariant variant) {
