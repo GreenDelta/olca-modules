@@ -1,27 +1,19 @@
 package org.openlca.core.results.providers;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 
 import org.openlca.core.library.LibMatrix;
-import org.openlca.core.matrix.ImpactBuilder;
 import org.openlca.core.matrix.MatrixData;
-import org.openlca.core.matrix.ParameterTable;
 import org.openlca.core.matrix.format.MatrixBuilder;
 import org.openlca.core.matrix.format.MatrixReader;
 import org.openlca.core.matrix.index.EnviIndex;
-import org.openlca.core.matrix.index.ImpactIndex;
 import org.openlca.core.matrix.index.MatrixIndex;
 import org.openlca.core.matrix.index.TechIndex;
-import org.openlca.core.model.descriptors.ImpactDescriptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import gnu.trove.list.array.TDoubleArrayList;
-import gnu.trove.list.array.TIntArrayList;
-import gnu.trove.map.hash.TLongObjectHashMap;
 
 /// A solver that loads all library data in to memory first and then uses a
 /// standard solver to calculate the results.
@@ -100,151 +92,13 @@ public class InMemLibrarySolver {
 			if (MatrixIndex.isAbsent(origin.impactIndex)
 				|| MatrixIndex.isAbsent(full.enviIndex))
 				return;
-			var impIdx = full.impactIndex = origin.impactIndex;
-			var enviIdx = full.enviIndex;
-			var impBuffer = new MatrixBuilder();
-			impBuffer.ensureSize(impIdx.size(), enviIdx.size());
-
-			// first, load impact factors for non-library impact categories
-			// into the matrix
-			var nonLibIndicators = new ArrayList<ImpactDescriptor>();
-			for (var imp : impIdx) {
-				if (!imp.isFromLibrary()) {
-					nonLibIndicators.add(imp);
-				}
-			}
-
-			if (!nonLibIndicators.isEmpty()) {
-				var nonLibIdx = ImpactIndex.of(nonLibIndicators);
-				var contexts = new HashSet<Long>();
-				nonLibIdx.each((_, impact) -> contexts.add(impact.id));
-				var interpreter = ParameterTable.interpreter(
-					ctx.db(), contexts, Collections.emptyList());
-				var nonLibMatrix = ImpactBuilder.of(ctx.db(), enviIdx)
-					.withImpacts(nonLibIdx)
-					.withInterpreter(interpreter)
-					.build().impactMatrix;
-				mapImpactMatrix(nonLibIdx, enviIdx, nonLibMatrix, impBuffer);
-			}
-
-			// collect impact factors for library impact categories
-			var flowCols = flowColumnsOf(enviIdx);
-			var libs = new HashSet<String>();
-			for (var imp : impIdx) {
-				if (!imp.isFromLibrary() || libs.contains(imp.library))
-					continue;
-				libs.add(imp.library);
-				var lib = ctx.libraries().get(imp.library);
-				if (lib == null) {
-					log.error("could not find library {}", imp.library);
-					continue;
-				}
-				if (!lib.hasImpactData())
-					continue;
-				var libImpIdx = lib.impactIndex();
-				var libEnviIdx = lib.enviIndex();
-				var matrix = lib.matrixOf(LibMatrix.C);
-				if (MatrixIndex.isAbsent(libImpIdx)
-					|| MatrixIndex.isAbsent(libEnviIdx)
-					|| matrix == null)
-					continue;
-				log.info("map impact model of library {}", imp.library);
-				mapLibImpactMatrix(libImpIdx, libEnviIdx, matrix, flowCols, impBuffer);
-			}
-
-			// we always take the matrix from the buffer, even when it is empty: the
-			// impact matrix of the foreground model only has the columns of the
-			// foreground flows, but the full intervention index can contain
-			// additional flows from libraries
-			full.impactMatrix = impBuffer.finish();
-		}
-
-		private void mapImpactMatrix(
-			ImpactIndex impIdx,
-			EnviIndex enviIdx,
-			MatrixReader m,
-			MatrixBuilder buffer
-		) {
-			if (impIdx == null || enviIdx == null || m == null)
-				return;
-
-			var fullImpIdx = full.impactIndex;
-			var fullEnvIdx = full.enviIndex;
-			m.iterate((row, col, val) -> {
-				var rowImp = impIdx.at(row);
-				var colFlow = enviIdx.at(col);
-				var targetRow = fullImpIdx.of(rowImp);
-				var targetCol = fullEnvIdx.of(colFlow);
-				buffer.set(targetRow, targetCol, val);
-			});
-		}
-
-		/// Maps the characterization factors of a library to the full impact
-		/// matrix. A factor without location is a default factor of a flow and is
-		/// set for every column of that flow in the full intervention index (i.e.
-		/// for every location of that flow in a regionalized calculation).
-		/// Factors with location are then set for the exact flow-location pair in
-		/// a regionalized calculation, overwriting the default factor, and are
-		/// ignored in a non-regionalized calculation.
-		private void mapLibImpactMatrix(
-			ImpactIndex impIdx,
-			EnviIndex enviIdx,
-			MatrixReader m,
-			TLongObjectHashMap<TIntArrayList> flowCols,
-			MatrixBuilder buffer
-		) {
-			if (impIdx == null || enviIdx == null || m == null)
-				return;
-
-			var fullImpIdx = full.impactIndex;
-			var fullEnvIdx = full.enviIndex;
-			var regionalized = fullEnvIdx.isRegionalized();
-			var regionalFactors = new ArrayList<RegionalFactor>();
-
-			m.iterate((row, col, val) -> {
-				var targetRow = fullImpIdx.of(impIdx.at(row));
-				if (targetRow < 0)
-					return;
-				var colFlow = enviIdx.at(col);
-
-				if (colFlow.location() != null) {
-					if (regionalized) {
-						var targetCol = fullEnvIdx.of(colFlow);
-						if (targetCol >= 0) {
-							regionalFactors.add(new RegionalFactor(targetRow, targetCol, val));
-						}
-					}
-					return;
-				}
-
-				var targetCols = flowCols.get(colFlow.flow().id);
-				if (targetCols == null)
-					return;
-				for (int i = 0; i < targetCols.size(); i++) {
-					buffer.set(targetRow, targetCols.get(i), val);
-				}
-			});
-
-			for (var f : regionalFactors) {
-				buffer.set(f.row(), f.col(), f.value());
-			}
-		}
-
-		/// Returns a map: flow ID -> columns of that flow in the given index.
-		private TLongObjectHashMap<TIntArrayList> flowColumnsOf(EnviIndex idx) {
-			var map = new TLongObjectHashMap<TIntArrayList>();
-			idx.each((col, flow) -> {
-				var cols = map.get(flow.flow().id);
-				if (cols == null) {
-					cols = new TIntArrayList(1);
-					map.put(flow.flow().id, cols);
-				}
-				cols.add(col);
-			});
-			return map;
-		}
-
-		private record RegionalFactor(int row, int col, double value) {
+			log.info("build the impact model");
+			full.impactIndex = origin.impactIndex;
+			// we always build the full matrix: the impact matrix of the foreground
+			// model only has the columns of the foreground flows, but the full
+			// intervention index can contain additional flows from libraries
+			full.impactMatrix = LibImpactMatrix.of(full.impactIndex, full.enviIndex)
+				.build(ctx.db(), ctx.libraries());
 		}
 
 		private void fillInventory() {

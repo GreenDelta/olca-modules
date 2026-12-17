@@ -2,7 +2,6 @@ package org.openlca.core.results.providers;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -13,11 +12,8 @@ import org.openlca.core.database.IDatabase;
 import org.openlca.core.library.LibMatrix;
 import org.openlca.core.library.reader.LibReaderRegistry;
 import org.openlca.core.matrix.Demand;
-import org.openlca.core.matrix.ImpactBuilder;
 import org.openlca.core.matrix.MatrixData;
-import org.openlca.core.matrix.ParameterTable;
 import org.openlca.core.matrix.format.Matrix;
-import org.openlca.core.matrix.format.MatrixBuilder;
 import org.openlca.core.matrix.format.MatrixReader;
 import org.openlca.core.matrix.index.EnviIndex;
 import org.openlca.core.matrix.index.ImpactIndex;
@@ -533,77 +529,14 @@ public class LazyLibrarySolver implements ResultProvider {
 		if (!hasFlows() || !hasImpacts())
 			return null;
 
-		// allocate a Combined impact matrix C
-		var impactIndex = impactIndex();
-		var flowIndex = enviIndex();
-		var builder = new MatrixBuilder();
-		builder.ensureSize(impactIndex.size(), flowIndex.size());
-
-		// collect factors for indicators from
-		// the foreground database
-		var impactsF = new ImpactIndex();
-		impactIndex.each((index, impact) -> {
-			if (!impact.isFromLibrary()) {
-				impactsF.add(impact);
-			}
-		});
-		if (!impactsF.isEmpty()) {
-			var contexts = new HashSet<Long>();
-			impactsF.each((_idx, impact) -> contexts.add(impact.id));
-			// TODO: think about parameter redefinitions here:
-			// a flow that is only used in a library could have
-			// a formula for a characterization factor for an
-			// impact category in the foreground database with
-			// an parameter that is redefined in a calculation
-			// setup -> unlikely? yes, but...
-			var interpreter = ParameterTable.interpreter(
-					db, contexts, Collections.emptyList());
-			var matrixF = ImpactBuilder.of(db, flowIndex)
-					.withImpacts(impactIndex)
-					.withInterpreter(interpreter)
-					.build().impactMatrix;
-			if (matrixF != null) {
-				// note that the combined flow index is used here
-				// so that we do not have to map the columns
-				matrixF.iterate((rowF, col, val) -> {
-					var impact = impactsF.at(rowF);
-					int row = impactIndex.of(impact);
-					builder.set(row, col, val);
-				});
-			}
-		}
-
-		var usedLibs = new HashSet<String>();
-		impactIndex.each((_idx, impact) -> {
-			if (impact.library != null) {
-				usedLibs.add(impact.library);
-			}
-		});
-		for (var libId : usedLibs) {
-			var lib = libs.get(libId);
-			var libFlowIdx = lib.enviIndex();
-			if (libFlowIdx == null)
-				continue;
-			var libImpactIdx = lib.impactIndex();
-			if (libImpactIdx == null)
-				continue;
-			var libMatrix = lib.matrixOf(LibMatrix.C);
-			if (libMatrix == null)
-				continue;
-			libMatrix.iterate((rowB, colB, val) -> {
-				var impact = libImpactIdx.at(rowB);
-				var flow = libFlowIdx.at(colB);
-				int row = impactIndex.of(impact);
-				int col = flowIndex.of(flow);
-				if (row < 0 || col < 0)
-					return;
-				builder.set(row, col, val);
-			});
-		}
-
-		ImpactBuilder.putVirtualFlowFactors(builder, impactIndex, flowIndex);
-
-		fullData.impactMatrix = builder.finish();
+		// TODO: think about parameter redefinitions here:
+		// a flow that is only used in a library could have
+		// a formula for a characterization factor for an
+		// impact category in the foreground database with
+		// an parameter that is redefined in a calculation
+		// setup -> unlikely? yes, but...
+		fullData.impactMatrix = LibImpactMatrix.of(impactIndex(), enviIndex())
+				.build(db, libs);
 		return fullData.impactMatrix;
 	}
 
