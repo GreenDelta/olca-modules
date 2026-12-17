@@ -10,6 +10,7 @@ import org.openlca.core.database.Derby;
 import org.openlca.core.database.IDatabase;
 import org.openlca.core.math.SystemCalculator;
 import org.openlca.core.matrix.solvers.JavaSolver;
+import org.openlca.core.model.Currency;
 import org.openlca.core.model.Flow;
 import org.openlca.core.model.FlowProperty;
 import org.openlca.core.model.ImpactCategory;
@@ -213,6 +214,51 @@ public class CoupledSimulatorTest {
 		add(system);
 		bind("missing", "k", local);
 		assertTrue(run().isError());
+	}
+
+	/// Without impact categories and costs, the systems are not loaded and
+	/// calculated, so that invalid systems and bindings do not matter.
+	@Test
+	public void testSkipUnusedSystems() {
+		model.lca().systemBindings().add(new SystemBinding(
+			new EntityRef("deleted", "deleted", ModelType.PRODUCT_SYSTEM)));
+		add(system).setAmountVar(Id.of("missing"));
+		var empty = db.insert(ImpactMethod.of("empty"));
+
+		for (var method : new EntityRef[]{null, EntityRef.of(empty)}) {
+			model.lca().impactMethod(method);
+			var result = run().orElseThrow();
+			assertArrayEquals(
+				new double[]{1, 2, 3}, result.timeLine(), 1e-10);
+			assertEquals(2, result.vars().size());
+			assertFalse(result.hasImpactResults());
+			assertFalse(result.hasCosts());
+		}
+
+		model.lca().withCosts(true);
+		var calculator = new SystemCalculator(db).withSolver(new JavaSolver());
+		assertTrue(CoupledSimulator.of(model, db, calculator).isError());
+	}
+
+	@Test
+	public void testCostsWithoutMethod() {
+		var currency = Currency.of("EUR");
+		currency.referenceCurrency = currency;
+		currency.conversionFactor = 1;
+		currency = db.insert(currency);
+		var input = process.input(
+			db.insert(Flow.elementary("resource", mass)), 1);
+		input.costs = 2.0;
+		input.currency = currency;
+		process = db.update(process);
+
+		add(system).setAmountVar(Id.of("b"));
+		model.lca().impactMethod(null);
+		model.lca().withCosts(true);
+		var result = run().orElseThrow();
+		assertFalse(result.hasImpactResults());
+		assertArrayEquals(
+			new double[]{2, 4, 6}, result.costResults(), 1e-10);
 	}
 
 	private ImpactCategory categoryOf(String name, Flow flow, Double k) {

@@ -6,6 +6,7 @@ import org.openlca.core.model.ImpactMethod;
 import org.openlca.core.model.ProductSystem;
 import org.openlca.core.model.RootEntity;
 import org.openlca.sd.model.EntityRef;
+import org.openlca.sd.model.LcaSetup;
 import org.openlca.sd.model.SdModel;
 import org.openlca.sd.model.SystemBinding;
 
@@ -15,17 +16,14 @@ import java.util.Map;
 
 class Resolver {
 
+	private final LcaSetup lca;
 	private final ImpactMethod method;
-	private final Map<String, ProductSystem> systems;
-	private final Map<SystemBinding, List<SystemParam>> params;
+	private final Map<String, ProductSystem> systems = new HashMap<>();
+	private final Map<SystemBinding, List<SystemParam>> params = new HashMap<>();
 
-	private Resolver(
-		ImpactMethod method,
-		Map<String, ProductSystem> systems,
-		Map<SystemBinding, List<SystemParam>> params) {
+	private Resolver(LcaSetup lca, ImpactMethod method) {
+		this.lca = lca;
 		this.method = method;
-		this.systems = systems;
-		this.params = params;
 	}
 
 	static Res<Resolver> of(SdModel model, IDatabase db) {
@@ -41,10 +39,12 @@ class Resolver {
 			method = metRes.value();
 		}
 
+		var resolver = new Resolver(lca, method);
+		if (resolver.skipSystems())
+			return Res.ok(resolver);
+
 		// resolve system & parameter bindings
-		var systems = new HashMap<String, ProductSystem>();
 		var paramResolver = new ParamResolver(db, lca, method);
-		var params = new HashMap<SystemBinding, List<SystemParam>>();
 		for (var b : lca.systemBindings()) {
 			var ref = b.system();
 			if (ref == null) continue;
@@ -53,11 +53,11 @@ class Resolver {
 				return sysRes.wrapError("Failed to load product system");
 			}
 			var system = sysRes.value();
-			systems.put(ref.refId(), system);
-			params.put(b, paramResolver.paramsOf(b, system));
+			resolver.systems.put(ref.refId(), system);
+			resolver.params.put(b, paramResolver.paramsOf(b, system));
 		}
 
-		return Res.ok(new Resolver(method, systems, params));
+		return Res.ok(resolver);
 	}
 
 	private static <T extends RootEntity> Res<T> get(
@@ -72,6 +72,14 @@ class Resolver {
 		} catch (Exception e) {
 			return Res.error("Unexpected error while loading entity", e);
 		}
+	}
+
+	/// Skips the product system calculations when there is no LCIA method
+	/// selected and no LCCs should be calculated. In that case, no other results
+	/// are used, and we can completely skip the system calculations.
+	boolean skipSystems() {
+		return !lca.withCosts()
+			&& (method == null || method.impactCategories.isEmpty());
 	}
 
 	ImpactMethod impactMethod() {
