@@ -2,10 +2,8 @@ package org.openlca.core.results.agroups;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +12,7 @@ import java.util.function.IntToDoubleFunction;
 
 import org.openlca.core.matrix.format.HashPointMatrix;
 import org.openlca.core.matrix.index.TechIndex;
+import org.openlca.core.matrix.solvers.Factorization;
 import org.openlca.core.matrix.solvers.MatrixSolver;
 import org.openlca.core.model.ProductSystem;
 import org.openlca.core.results.LcaResult;
@@ -28,19 +27,33 @@ import org.slf4j.LoggerFactory;
 /// r[g] = sum(w[g, i] * intensity[i] for i in grouped providers)
 /// ```
 ///
-/// When following the supply paths from the reference process upstream, a
-/// grouped process always belongs to its own group, and a process without a
-/// group inherits the group of its consumer. Thus, a path is split into
-/// segments and a new segment starts at each process that is assigned to
-/// another group. The weight `w[g, i]` is the amount of `i` that enters the
-/// segments of `g` (which is only possible if `i` is assigned to `g`) minus the
-/// amount of `i` that is directly required by the segments of `g`.
+/// The links of the product system span a tree: its root is the reference
+/// process, and the children of a node are the providers that are linked to the
+/// process of that node. A process occurs in this tree once for each path that
+/// leads to it; with loops, the tree is infinite. When descending from the root
+/// to the processes that are marked with a group, each node on these paths is
+/// assigned to a group: the reference process is always in the top group, a
+/// marked process is in its own group, and every other process is in the group
+/// of its parent node. This divides the tree into segments of connected nodes
+/// that belong to the same group.
 ///
-/// The weights are calculated from the *core* of the system. These are the
-/// providers over which a grouped provider can be reached from the reference
-/// process, including the grouped providers. Everything outside the core is
-/// already contained in the total intensities. With the technology matrix `K`
-/// of the core and the demand `f`, the weights are calculated as follows:
+/// On each path, a segment starts with a grouped process and ends before the
+/// next process of another group, with which the next segment starts. The total
+/// result of a process contains everything below it. Thus, the result of a
+/// segment is the total result of its first process minus the total results of
+/// the processes with which the next segments start. For a grouped provider
+/// `i`, the weight `w[g, i]` is therefore:
+///
+/// - if `i` is in `g`: the amount of `i` with which the segments of `g` start
+/// - if `i` is in another group: minus the amount of `i` with which the next
+///   segments start directly below the segments of `g`
+///
+/// This tree is never constructed. Instead, the weights are calculated from the
+/// *core* of the system. These are the providers over which a grouped provider
+/// can be reached from the reference process, including the grouped providers.
+/// Everything outside the core is already contained in the total intensities.
+/// With the technology matrix `K` of the core and the demand `f`, the weights
+/// are calculated as follows:
 ///
 /// ```
 /// K * s = f
@@ -58,7 +71,8 @@ import org.slf4j.LoggerFactory;
 /// Note that the scaling factors `s` of the core need to be calculated from `K`
 /// and cannot be taken from the result: links within libraries are not part of
 /// the links of the product system. Such deliveries stay in the group of the
-/// consumer, but they would be contained in the scaling factors of the result.
+/// process that requires them, but they would be contained in the scaling
+/// factors of the result.
 class SegmentWeights {
 
 	private final String top;
@@ -173,10 +187,10 @@ class SegmentWeights {
 			// calculate the scaling factors s of the core
 			var f = new double[n];
 			f[coreIdx.get(refIdx)] = demand;
-			var s = solve(coreMatrix, List.of(f)).getFirst();
+			var s = solve(coreMatrix, f);
 
 			// collect the total requirements t of the grouped providers
-			var requirements = new LinkedHashMap<String, double[]>();
+			var requirements = new HashMap<String, double[]>();
 			var grouped = new ArrayList<Integer>();
 			for (int pos = 0; pos < n; pos++) {
 				var group = groupOf(core[pos]);
@@ -188,16 +202,20 @@ class SegmentWeights {
 			}
 
 			// calculate the weights; they are zero for providers without a group
-			var segments = solve(segmentMatrix, requirements.values());
 			var weights = new HashMap<String, double[]>();
-			int next = 0;
-			for (var group : requirements.keySet()) {
-				var w = coreMatrix.multiply(segments.get(next));
-				weights.put(group, grouped.stream()
-					.mapToDouble(pos -> w[pos])
-					.toArray());
-				next++;
+			var factorization = MatrixSolver.get().factorize(segmentMatrix);
+			try {
+				for (var e : requirements.entrySet()) {
+					var sg = solve(factorization, e.getValue());
+					var w = coreMatrix.multiply(sg);
+					weights.put(e.getKey(), grouped.stream()
+						.mapToDouble(pos -> w[pos])
+						.toArray());
+				}
+			} finally {
+				factorization.dispose();
 			}
+
 			var indices = grouped.stream()
 				.mapToInt(pos -> core[pos])
 				.toArray();
@@ -275,28 +293,27 @@ class SegmentWeights {
 			return core.stream().mapToInt(Integer::intValue).toArray();
 		}
 
-		/// Solves the system of linear equations for each of the given vectors.
-		private List<double[]> solve(
-			HashPointMatrix matrix, Collection<double[]> vectors
-		) {
+		/// Solves `A * x = b` for the given matrix `A`.
+		private double[] solve(HashPointMatrix matrix, double[] b) {
 			var factorization = MatrixSolver.get().factorize(matrix);
 			try {
-				var solutions = new ArrayList<double[]>(vectors.size());
-				for (var b : vectors) {
-					var x = factorization.solve(b);
-					// native solvers may not raise an error for singular matrices
-					for (double xi : x) {
-						if (!Double.isFinite(xi))
-							throw new ArithmeticException(
-								"failed to calculate the analysis groups:"
-									+ " the system has no finite solution");
-					}
-					solutions.add(x);
-				}
-				return solutions;
+				return solve(factorization, b);
 			} finally {
 				factorization.dispose();
 			}
+		}
+
+		/// Solves `A * x = b` for the given factorization of `A`.
+		private double[] solve(Factorization factorization, double[] b) {
+			var x = factorization.solve(b);
+			// native solvers may not raise an error for singular matrices
+			for (double xi : x) {
+				if (!Double.isFinite(xi))
+					throw new ArithmeticException(
+						"failed to calculate the analysis groups:"
+							+ " the system has no finite solution");
+			}
+			return x;
 		}
 	}
 }
