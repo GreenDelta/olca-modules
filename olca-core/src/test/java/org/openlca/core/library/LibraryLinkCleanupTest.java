@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.After;
 import org.junit.Before;
@@ -155,6 +156,74 @@ public class LibraryLinkCleanupTest {
 		assertEquals(3, s.processLinks.size());
 		assertEquals(system.version, s.version);
 		assertFalse(s.parameterSets.getFirst().parameters.isEmpty());
+	}
+
+	@Test
+	public void testRemoveUnusedSupplyChain() {
+		// B is linked to the foreground process X instead of C; X and Y form a
+		// loop, and Z is only used by Y
+		var chain = insertForegroundChain();
+		system = db.insert(ProductSystem.of(F)
+			.link(A, F)
+			.link(B, A)
+			.link(chain.X, B)
+			.link(chain.Y, chain.X)
+			.link(chain.X, chain.Y)
+			.link(chain.Z, chain.Y));
+		Mounter.of(db, lib).run();
+
+		var s = db.get(ProductSystem.class, system.id);
+		assertEquals(Set.of(F.id, A.id), s.processes);
+		assertEquals(1, s.processLinks.size());
+		assertEquals(F.id, s.processLinks.getFirst().processId);
+		assertEquals(5.0, totalE(true), 1e-10);
+	}
+
+	@Test
+	public void testKeepUsedPartsOfSupplyChain() {
+		// Y is also used by D, which is not connected to the reference process
+		// but was not linked to the library either
+		var chain = insertForegroundChain();
+		system = db.insert(ProductSystem.of(F)
+			.link(A, F)
+			.link(B, A)
+			.link(chain.X, B)
+			.link(chain.Y, chain.X)
+			.link(chain.Z, chain.Y)
+			.link(chain.Y, D));
+		Mounter.of(db, lib).run();
+
+		var s = db.get(ProductSystem.class, system.id);
+		assertEquals(
+			Set.of(F.id, A.id, D.id, chain.Y.id, chain.Z.id), s.processes);
+		var consumers = s.processLinks.stream()
+			.map(link -> link.processId)
+			.collect(Collectors.toSet());
+		assertEquals(3, s.processLinks.size());
+		assertEquals(Set.of(F.id, D.id, chain.Y.id), consumers);
+	}
+
+	private record Chain(Process X, Process Y, Process Z) {
+	}
+
+	/// Inserts the foreground processes X <- Y <- Z, where X produces the same
+	/// product as C, Y has also an input from X, and D an input from Y.
+	private Chain insertForegroundChain() {
+		var p3 = C.quantitativeReference.flow;
+		var mass = p3.referenceFlowProperty;
+		var y = db.insert(Flow.product("y", mass));
+		var z = db.insert(Flow.product("z", mass));
+		var X = Process.of("X", p3);
+		X.input(y, 1.0);
+		var Y = Process.of("Y", y);
+		Y.input(p3, 0.1);
+		Y.input(z, 1.0);
+		var Z = Process.of("Z", z);
+		Z.output(e, 10.0);
+		db.insert(X, Y, Z);
+		D.input(y, 1.0);
+		D = db.update(D);
+		return new Chain(X, Y, Z);
 	}
 
 	private double totalE(boolean withLibrary) {

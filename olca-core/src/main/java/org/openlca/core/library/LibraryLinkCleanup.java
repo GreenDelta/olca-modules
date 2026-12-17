@@ -5,9 +5,11 @@ import org.openlca.core.database.IDatabase;
 import org.openlca.core.database.NativeSql;
 import org.openlca.core.model.Version;
 
+import gnu.trove.list.array.TLongArrayList;
 import gnu.trove.map.hash.TLongLongHashMap;
 import gnu.trove.map.hash.TLongObjectHashMap;
 import gnu.trove.set.hash.TLongHashSet;
+import gnu.trove.stack.array.TLongArrayStack;
 
 /// Removes data from product systems that became invalid when existing
 /// database processes were turned into library processes. This happens when a
@@ -20,9 +22,9 @@ import gnu.trove.set.hash.TLongHashSet;
 /// exchange that does not exist anymore. This cleanup:
 ///
 /// 1. deletes all process links whose consuming process is a library process,
-/// 2. removes the providers of these deleted links from the process lists of
-///    their product systems, if they are not used anymore (neither as
-///    reference process nor as provider of a remaining link),
+/// 2. removes the providers of these deleted links, including their supply
+///    chains, from their product systems if they are not used anymore (not
+///    connected to the reference process or to another process that is kept),
 /// 3. deletes parameter redefinitions of product system parameter sets that
 ///    have a library process or library impact category as context, and
 /// 4. increments the version and updates the last-change timestamp of each
@@ -108,48 +110,68 @@ public class LibraryLinkCleanup implements Runnable {
 		return dropped;
 	}
 
-	/// Removes the providers of deleted links from the process lists of their
-	/// product systems when they are not used anymore. Other unlinked processes
-	/// are kept, as they may have been added intentionally.
+	/// Removes the supply chains of deleted links from their product systems
+	/// when they are not used anymore. Starting from the providers of the
+	/// deleted links, all upstream processes are candidates for removal. A
+	/// candidate is kept when it is still connected to the reference process or
+	/// to a process that is not a candidate. Other unlinked processes are kept,
+	/// as they may have been added intentionally.
 	private void pruneProcesses(TLongObjectHashMap<TLongHashSet> dropped) {
 		if (dropped.isEmpty())
 			return;
 
-		// collect the processes that are still used in the changed systems
-		var used = new TLongObjectHashMap<TLongHashSet>();
-		NativeSql.QueryResultHandler collector = r -> {
-			long systemId = r.getLong(1);
-			if (!dropped.containsKey(systemId))
-				return true;
-			var ids = used.get(systemId);
-			if (ids == null) {
-				ids = new TLongHashSet();
-				used.put(systemId, ids);
+		// collect the remaining graphs of the changed systems
+		var graphs = new TLongObjectHashMap<Graph>();
+		for (long systemId : dropped.keys()) {
+			graphs.put(systemId, new Graph());
+		}
+		sql.query("select id, f_reference_process from tbl_product_systems", r -> {
+			var graph = graphs.get(r.getLong(1));
+			if (graph != null) {
+				graph.refProcess = r.getLong(2);
 			}
-			ids.add(r.getLong(2));
-			return true;
-		};
-		sql.query(
-			"select id, f_reference_process from tbl_product_systems", collector);
-		sql.query(
-			"select f_product_system, f_provider from tbl_process_links", collector);
-
-		var query = "select f_product_system, f_process "
-			+ "from tbl_product_system_processes";
-		sql.updateRows(query, r -> {
-			long systemId = r.getLong(1);
-			var providers = dropped.get(systemId);
-			if (providers == null)
-				return true;
-			long processId = r.getLong(2);
-			if (!providers.contains(processId))
-				return true;
-			var usedIds = used.get(systemId);
-			if (usedIds != null && usedIds.contains(processId))
-				return true;
-			r.deleteRow();
 			return true;
 		});
+		var processQuery = "select f_product_system, f_process "
+			+ "from tbl_product_system_processes";
+		sql.query(processQuery, r -> {
+			var graph = graphs.get(r.getLong(1));
+			if (graph != null) {
+				graph.processes.add(r.getLong(2));
+			}
+			return true;
+		});
+		var linkQuery = "select f_product_system, f_process, f_provider "
+			+ "from tbl_process_links";
+		sql.query(linkQuery, r -> {
+			var graph = graphs.get(r.getLong(1));
+			if (graph != null) {
+				graph.link(r.getLong(2), r.getLong(3));
+			}
+			return true;
+		});
+
+		var unused = new TLongObjectHashMap<TLongHashSet>();
+		for (long systemId : dropped.keys()) {
+			var ids = graphs.get(systemId).unusedOf(dropped.get(systemId));
+			if (!ids.isEmpty()) {
+				unused.put(systemId, ids);
+			}
+		}
+		if (unused.isEmpty())
+			return;
+
+		// all consumers of an unused process are also unused, so that it is
+		// enough to check the consumer (= f_process) of the links
+		NativeSql.QueryResultHandler delete = r -> {
+			var ids = unused.get(r.getLong(1));
+			if (ids != null && ids.contains(r.getLong(2))) {
+				r.deleteRow();
+			}
+			return true;
+		};
+		sql.updateRows(linkQuery, delete);
+		sql.updateRows(processQuery, delete);
 	}
 
 	/// Deletes the parameter redefinitions of product system parameter sets
@@ -196,5 +218,56 @@ public class LibraryLinkCleanup implements Runnable {
 			r.updateRow();
 			return true;
 		});
+	}
+
+	/// The processes and remaining links of a product system.
+	private static class Graph {
+
+		long refProcess;
+		final TLongHashSet processes = new TLongHashSet();
+		final TLongObjectHashMap<TLongArrayList> providers =
+			new TLongObjectHashMap<>();
+
+		void link(long process, long provider) {
+			processes.add(process);
+			var list = providers.get(process);
+			if (list == null) {
+				list = new TLongArrayList();
+				providers.put(process, list);
+			}
+			list.add(provider);
+		}
+
+		/// Returns the given processes and their upstream processes that are not
+		/// connected to the rest of the system anymore.
+		TLongHashSet unusedOf(TLongHashSet dropped) {
+			var unused = upstreamOf(dropped);
+			var roots = new TLongHashSet(processes);
+			roots.removeAll(unused);
+			roots.add(refProcess);
+			unused.removeAll(upstreamOf(roots));
+			return unused;
+		}
+
+		/// Returns the given processes and everything upstream of them.
+		private TLongHashSet upstreamOf(TLongHashSet starts) {
+			var visited = new TLongHashSet(starts);
+			var stack = new TLongArrayStack();
+			for (long id : starts.toArray()) {
+				stack.push(id);
+			}
+			while (stack.size() > 0) {
+				var next = providers.get(stack.pop());
+				if (next == null)
+					continue;
+				for (int i = 0; i < next.size(); i++) {
+					long id = next.get(i);
+					if (visited.add(id)) {
+						stack.push(id);
+					}
+				}
+			}
+			return visited;
+		}
 	}
 }
